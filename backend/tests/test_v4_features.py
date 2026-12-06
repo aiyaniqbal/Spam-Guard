@@ -349,6 +349,42 @@ def test_vercel_entrypoint_loads_isolated_without_root_on_sys_path() -> None:
     assert isinstance(inc, str) and 0 < len(inc) <= 256
     assert "backend/**" in inc
 
+    # Verify .vercelignore never accidentally ignores runtime backend/app/** packages (e.g. ml/ vs /ml/)
+    required_runtime_files = [
+        "api/index.py",
+        "backend/app/main.py",
+        "backend/app/ml/model_loader.py",
+        "backend/app/ml/pure_model.py",
+        "backend/app/ml/predictor.py",
+        "artifacts/models/spamguard_sms_v3_lite.json.gz",
+        "artifacts/metadata/model_metadata.json",
+        "frontend/dist/index.html",
+    ]
+    ig_proc = subprocess.run(
+        ["git", "-c", f"core.excludesFile={ROOT_DIR / '.vercelignore'}", "check-ignore", "--no-index", "--stdin"],
+        input="\n".join(required_runtime_files),
+        text=True,
+        capture_output=True,
+        cwd=str(ROOT_DIR),
+    )
+    assert ig_proc.stdout.strip() == "", f".vercelignore ignores runtime files: {ig_proc.stdout}"
+
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("vc_fallback_test", str(entry))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    fb_app = mod._build_startup_fallback(RuntimeError("simulated_import_error"))
+
+    async def _check_fb() -> None:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=fb_app), base_url="http://test") as c:
+            rh = await c.get("/health")
+            assert rh.status_code == 200 and "simulated_import_error" in rh.json()["startup_error"]
+            rp = await c.post("/predict", json={"text": "hi"})
+            assert rp.status_code == 500
+            assert "simulated_import_error" in rp.json()["detail"]
+
+    asyncio.run(_check_fb())
+
 
 def test_vercel_quoted_empty_url_and_degraded_db_lifespan(monkeypatch) -> None:
     from backend.app.database import db as db_mod
