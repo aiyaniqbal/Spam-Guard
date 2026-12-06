@@ -44,7 +44,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
-        init_db_manager(settings.database_path)
+        init_db_manager(database_url=settings.resolved_database_url)
         bundle = load_model_bundle(settings.model_path, settings.model_metadata_path)
         app_instance.state.model_bundle = bundle
         app_instance.state.settings = settings
@@ -54,6 +54,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 "extra_fields": {
                     "version": settings.app_version,
                     "model_version": bundle.model_version,
+                    "db_backend": "sqlite" if settings.resolved_database_url.startswith("sqlite") else "postgresql",
                 }
             },
         )
@@ -65,6 +66,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         description="AI-Powered Spam, Scam & Phishing Detection Platform",
         lifespan=lifespan,
     )
+    application.state.settings = settings
 
     application.add_middleware(
         CORSMiddleware,

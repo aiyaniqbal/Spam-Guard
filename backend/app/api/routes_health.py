@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from backend.app.api import get_app_settings, get_db
+from backend.app.api import ensure_runtime_ready, get_app_settings, get_db
 from backend.app.core.config import Settings
 from backend.app.ml.ocr import resolve_tesseract_cmd
 
@@ -20,6 +20,8 @@ def health(
     settings: Settings = Depends(get_app_settings),
 ) -> Dict[str, Any]:
     bundle = getattr(request.app.state, "model_bundle", None)
+    if bundle is None:
+        bundle = ensure_runtime_ready(request)
     db_ok = False
     try:
         db.execute(text("SELECT 1"))

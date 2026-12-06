@@ -1,0 +1,44 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm install --prefix frontend && npm run build --prefix frontend",
+  "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 30,
+      "includeFiles": "artifacts/models/spamguard_sms_pipeline_v3.joblib,artifacts/metadata/**,datasets/reports/**"
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/assets/(.*)", "destination": "/assets/$1" },
+    { "source": "/health", "destination": "/api/index.py" },
+    { "source": "/predict/:path*", "destination": "/api/index.py" },
+    { "source": "/predict", "destination": "/api/index.py" },
+    { "source": "/explain/:path*", "destination": "/api/index.py" },
+    { "source": "/analytics/:path*", "destination": "/api/index.py" },
+    { "source": "/model/:path*", "destination": "/api/index.py" },
+    { "source": "/datasets/:path*", "destination": "/api/index.py" },
+    { "source": "/links/:path*", "destination": "/api/index.py" },
+    { "source": "/history/:path*", "destination": "/api/index.py" },
+    {
+      "source": "/history",
+      "has": [{ "type": "header", "key": "accept", "value": ".*application/json.*" }],
+      "destination": "/api/index.py"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

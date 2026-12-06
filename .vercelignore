@@ -1,0 +1,21 @@
+# Exclude local-only raw datasets, training scripts, backups, DBs & node_modules from Vercel uploads
+.git/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+__pycache__/
+*.pyc
+data/
+dataset/
+datasets/raw/
+datasets/processed/
+ml/
+artifacts/legacy/
+artifacts/models/spamguard_email_pipeline_v1.joblib
+backend/tests/
+frontend/node_modules/
+docs/
+README.md
+run.bat
+requirements-local.txt

@@ -11,8 +11,8 @@ from unittest.mock import patch
 import httpx
 from PIL import Image
 
-from backend.app.core.config import Settings
-from backend.app.database.db import get_db_manager
+from backend.app.core.config import Settings, normalize_database_url
+from backend.app.database.db import DatabaseManager, get_db_manager
 from backend.app.main import create_app
 from backend.app.ml.explain import (
     MAX_EXPLANATION_CHARS,
@@ -245,3 +245,48 @@ async def _run_v4_integration() -> None:
 
 def test_v4_features_integration() -> None:
     asyncio.run(_run_v4_integration())
+
+
+def test_neon_postgres_config_dialect_and_vercel_cold_start(monkeypatch) -> None:
+    assert normalize_database_url("postgres://u:p@ep-test.neon.tech/neondb?sslmode=require").startswith(
+        "postgresql+pg8000://u:p@ep-test.neon.tech/neondb"
+    )
+    assert normalize_database_url("postgresql://u:p@ep-test.neon.tech/neondb") == (
+        "postgresql+pg8000://u:p@ep-test.neon.tech/neondb"
+    )
+
+    monkeypatch.setenv("DATABASE_URL", "postgres://user:pass@ep-demo.neon.tech/db?sslmode=require&channel_binding=require")
+    s_default = Settings()
+    assert s_default.resolved_database_url.startswith("postgresql+pg8000://user:pass@ep-demo.neon.tech")
+
+    # Explicit temporary database_path (used by test harnesses) still keeps isolated SQLite
+    with tempfile.TemporaryDirectory() as td:
+        s_test = Settings(database_path=Path(td) / "isolated.db")
+        assert s_test.resolved_database_url.startswith("sqlite:///")
+
+    # Verify SQLAlchemy creates a valid pg8000 Postgres Engine + SSL context cleanly (no live DB connect attempted)
+    pg_mgr = DatabaseManager(database_url=s_default.resolved_database_url)
+    assert pg_mgr.is_sqlite is False
+    assert pg_mgr.engine.dialect.name == "postgresql"
+    assert pg_mgr.engine.dialect.driver == "pg8000"
+    assert "sslmode" not in str(pg_mgr.engine.url)
+    pg_mgr.engine.dispose()
+
+    # Verify Vercel entrypoint imports cleanly and cold-start ASGI without lifespan lazy-initializes bundle + DB
+    from api.index import app as vercel_app  # noqa: F401
+    with tempfile.TemporaryDirectory() as td:
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        cold_app = create_app(Settings(database_path=Path(td) / "cold.db"))
+
+        async def _hit_without_lifespan() -> None:
+            transport = httpx.ASGITransport(app=cold_app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                h = await client.get("/health")
+                assert h.status_code == 200 and h.json()["model_loaded"] is True
+                p = await client.post("/predict?explain=true", json={"text": "Win jackpot now http://bit.ly/win"})
+                assert p.status_code == 200 and p.json()["plain_explanation"]
+
+        try:
+            asyncio.run(_hit_without_lifespan())
+        finally:
+            get_db_manager().engine.dispose()

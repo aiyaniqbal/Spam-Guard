@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { extractTextInBrowser } from "../lib/browserOcr";
 import {
   SAMPLE_FILES,
   formatUtcTimestamp,
@@ -130,12 +131,25 @@ export function DetectorPage({ onNavigate, initialSample = "", ocrAvailable = tr
     setPreviewUrl(URL.createObjectURL(file));
 
     try {
-      const ocr = await api.extractImageText(file);
+      let ocr;
+      if (ocrAvailable) {
+        try {
+          ocr = await api.extractImageText(file);
+        } catch (srvErr) {
+          if (srvErr?.status === 503) {
+            ocr = await extractTextInBrowser(file);
+          } else {
+            throw srvErr;
+          }
+        }
+      } else {
+        ocr = await extractTextInBrowser(file);
+      }
       setOcrMeta(ocr);
       setInputSource("ocr");
       setText((ocr.extracted_text || "").slice(0, 2000));
       setClipboardMsg(
-        `[ocr] extracted ${ocr.word_count} word(s) · confidence ${Number(ocr.ocr_confidence ?? 0).toFixed(1)}%`
+        `[ocr:${ocr.engine === "browser_wasm" ? "wasm" : "local"}] extracted ${ocr.word_count} word(s) · confidence ${Number(ocr.ocr_confidence ?? 0).toFixed(1)}%`
       );
     } catch (err) {
       setOcrMeta(null);
@@ -294,8 +308,8 @@ export function DetectorPage({ onNavigate, initialSample = "", ocrAvailable = tr
             {inputMode === "image" ? (
               <div className="space-y-3">
                 {!ocrAvailable ? (
-                  <div className="rounded-sm border border-line bg-void px-3 py-2 text-xs text-warn">
-                    [warn] local Tesseract binary not detected — install Tesseract-OCR or set SPAMGUARD_TESSERACT_CMD to scan screenshots offline.
+                  <div className="rounded-sm border border-line bg-void px-3 py-2 text-xs text-text-dim">
+                    <span className="text-phosphor">[ocr_mode]</span> server binary absent — using browser WASM OCR (screenshots stay locally on your device)
                   </div>
                 ) : null}
 

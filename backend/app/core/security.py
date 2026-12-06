@@ -119,11 +119,12 @@ class SecurityMiddleware:
                         b"content-security-policy",
                         (
                             b"default-src 'self'; "
-                            b"script-src 'self'; "
+                            b"script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; "
+                            b"worker-src 'self' blob:; "
                             b"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                             b"font-src 'self' https://fonts.gstatic.com; "
                             b"img-src 'self' data: blob:; "
-                            b"connect-src 'self'; "
+                            b"connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com blob:; "
                             b"object-src 'none'; "
                             b"base-uri 'self'; "
                             b"frame-ancestors 'none'"

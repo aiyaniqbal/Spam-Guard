@@ -130,8 +130,13 @@ def resolve_tesseract_cmd(configured_cmd: Optional[str] = None) -> Optional[str]
 
 def _deskew_gray(gray: Any) -> Any:
     """Correct modest tilt (+/- 15 deg) in phone screenshots."""
-    import cv2
-    import numpy as np
+    try:
+        import cv2
+        import numpy as np
+    except ImportError as exc:
+        raise OcrEngineUnavailableError(
+            "Server-side OpenCV OCR preprocessing is not installed in this environment."
+        ) from exc
 
     inverted = cv2.bitwise_not(gray)
     coords = np.column_stack(np.where(inverted > 30))
@@ -159,8 +164,13 @@ def _deskew_gray(gray: Any) -> Any:
 
 def preprocess_screenshot_for_ocr(image: Image.Image) -> Any:
     """Apply grayscale conversion, dark-mode normalization, upscale, denoise, adaptive threshold, and deskew."""
-    import cv2
-    import numpy as np
+    try:
+        import cv2
+        import numpy as np
+    except ImportError as exc:
+        raise OcrEngineUnavailableError(
+            "Server-side OpenCV OCR preprocessing is not installed in this environment."
+        ) from exc
 
     oriented = ImageOps.exif_transpose(image)
     if oriented.mode in ("RGBA", "LA") or (oriented.mode == "P" and "transparency" in oriented.info):
@@ -206,8 +216,13 @@ def extract_text_from_image(
     tesseract_cmd: Optional[str] = None,
 ) -> OcrResult:
     """Validate an uploaded screenshot image, preprocess via OpenCV, and run Tesseract OCR."""
-    import pytesseract
-    from pytesseract import Output
+    try:
+        import pytesseract
+        from pytesseract import Output
+    except ImportError as exc:
+        raise OcrEngineUnavailableError(
+            "Server-side pytesseract OCR package is not installed in this runtime."
+        ) from exc
 
     if not image_bytes:
         raise UnsupportedImageError("Uploaded image file is empty.")

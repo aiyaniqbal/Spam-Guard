@@ -119,12 +119,12 @@ winget install --id UB-Mannheim.TesseractOCR
 ```
 If installed outside your system `PATH`, set `SPAMGUARD_TESSERACT_CMD=C:\Path\To\tesseract.exe` in `.env`. All text scanning, batch scanning, link inspection, history, and plain-language explanations work without Tesseract installed.
 
-### Manual Setup & Run
+### Manual Setup & Run (Local)
 ```powershell
-# 1. Install dependencies
-python -m pip install -r requirements.txt
+# 1. Install full local dependencies (includes OpenCV, Tesseract wrapper, training & pytest)
+python -m pip install -r requirements-local.txt
 
-# 2. Optional: configure environment (.env) for custom port, Tesseract path, or PhishTank key
+# 2. Optional: configure environment (.env) for custom port, Neon DB, Tesseract path, or PhishTank
 copy .env.example .env
 
 # 3. Run unit & integration test suite
@@ -134,6 +134,13 @@ python -m pytest backend\tests\ -v
 python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 Open `http://127.0.0.1:8000/` in your browser.
+
+### Deploying to Vercel + Neon PostgreSQL
+SpamGuard deploys cleanly to **Vercel** (static CDN `frontend/dist` + Python ASGI function `api/index.py` using trimmed `requirements.txt`) paired with **Neon Postgres**:
+1. Create a free PostgreSQL database in **Neon** and copy its connection string (`postgres://...` or `postgresql://...`).
+2. Import the GitHub repository into **Vercel** (`vercel.json` and `.vercelignore` handle frontend build, API rewrites, CSP, and slim bundle filtering automatically).
+3. Add environment variable `DATABASE_URL` (or `SPAMGUARD_DATABASE_URL`) in Vercel Project Settings pointing to Neon — [db.py](backend/app/database/db.py) configures pure-Python `pg8000` SSL pooling automatically and creates/migrates tables on cold start.
+4. Screenshot OCR automatically switches in `[ image_mount ]` to local browser WebAssembly OCR (`tesseract.js`) when server Tesseract is unavailable, keeping user images in the browser with zero external quotas.
 
 ### Rebuilding the Frontend (Optional)
 Pre-compiled static production assets live in `frontend/dist/` so Python/FastAPI serves everything out-of-the-box with zero Node runtime required. To modify and rebuild the React + Tailwind UI:
@@ -170,9 +177,14 @@ See [`docs/API.md`](docs/API.md) for request/response schemas:
 
 ```text
 SpamGuard/
-├── api.py                         # Compatibility FastAPI entrypoint (`uvicorn api:app`)
+├── api/
+│   ├── __init__.py                # Package entrypoint for `uvicorn api:app`
+│   └── index.py                   # Vercel Python serverless ASGI entrypoint
 ├── run.bat                        # Windows one-click startup script
-├── requirements.txt
+├── requirements.txt               # Slim runtime deps (Vercel / production + psycopg)
+├── requirements-local.txt         # Full local deps (+ OpenCV, pytesseract, training, pytest)
+├── vercel.json                    # Vercel build, security headers, CSP & API rewrites
+├── .vercelignore
 ├── .env.example
 ├── backend/
 │   ├── app/
@@ -180,7 +192,7 @@ SpamGuard/
 │   │   ├── core/                  # Settings, privacy-safe logging, ASGI security middleware
 │   │   ├── ml/                    # Preprocessing, OCR pipeline, plain explanations, rule engine, predictor
 │   │   ├── schemas/               # Pydantic v2 schemas
-│   │   ├── database/              # SQLite WAL engine, ORM models, query/export repository
+│   │   ├── database/              # Dual SQLite WAL / Neon Postgres engine, ORM, migration & repository
 │   │   ├── services/              # Link Inspector & transparency services
 │   │   └── api/                   # Modular endpoint routers
 │   └── tests/                     # Core ML/DB/security unit tests + ASGI integration tests

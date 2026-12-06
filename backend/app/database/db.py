@@ -1,8 +1,10 @@
-"""SQLite engine and session lifecycle management."""
+"""SQLite & Neon PostgreSQL engine and session lifecycle management."""
 from __future__ import annotations
 
+import ssl
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
@@ -13,26 +15,78 @@ class Base(DeclarativeBase):
     pass
 
 
+def _prepare_postgres_engine_args(url: str) -> tuple[str, Dict[str, Any]]:
+    """Adapt libpq URL params (e.g. Neon `?sslmode=require&channel_binding=require`) cleanly for pg8000."""
+    if not url.startswith("postgresql+pg8000://"):
+        return url, {}
+
+    parsed = urlsplit(url)
+    params = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    sslmode = params.pop("sslmode", "").lower()
+    params.pop("channel_binding", None)
+    clean_query = urlencode(params)
+    clean_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, clean_query, parsed.fragment))
+
+    host = (parsed.hostname or "").lower()
+    use_ssl = sslmode in {"require", "verify-ca", "verify-full"} or (
+        sslmode != "disable" and host not in {"localhost", "127.0.0.1", "::1"}
+    )
+    connect_args: Dict[str, Any] = {}
+    if use_ssl:
+        connect_args["ssl_context"] = ssl.create_default_context()
+    return clean_url, connect_args
+
+
 class DatabaseManager:
-    """Manages SQLAlchemy engine and session creation for a configured SQLite path."""
+    """Manages SQLAlchemy engine and session creation for local SQLite or remote PostgreSQL."""
 
-    def __init__(self, db_path: Path) -> None:
-        self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        url = f"sqlite:///{self.db_path.as_posix()}"
-        self.engine: Engine = create_engine(
-            url,
-            connect_args={"check_same_thread": False},
-            future=True,
-        )
+    def __init__(
+        self,
+        db_path: Optional[Path] = None,
+        database_url: Optional[str] = None,
+    ) -> None:
+        if database_url:
+            url = database_url
+        elif db_path is not None:
+            self.db_path = Path(db_path)
+            url = f"sqlite:///{self.db_path.as_posix()}"
+        else:
+            from backend.app.core.config import get_settings
+            url = get_settings().resolved_database_url
 
-        @event.listens_for(self.engine, "connect")
-        def _set_sqlite_pragma(dbapi_conn, _connection_record) -> None:
-            cursor = dbapi_conn.cursor()
-            cursor.execute("PRAGMA journal_mode=WAL;")
-            cursor.execute("PRAGMA synchronous=NORMAL;")
-            cursor.execute("PRAGMA foreign_keys=ON;")
-            cursor.close()
+        self.database_url = url
+        self.is_sqlite = url.startswith("sqlite")
+
+        if self.is_sqlite:
+            if not hasattr(self, "db_path") and db_path is not None:
+                self.db_path = Path(db_path)
+            if url.startswith("sqlite:///") and not url.endswith(":memory:"):
+                raw_path = url[len("sqlite:///") :]
+                Path(raw_path).parent.mkdir(parents=True, exist_ok=True)
+            self.engine: Engine = create_engine(
+                url,
+                connect_args={"check_same_thread": False},
+                future=True,
+            )
+
+            @event.listens_for(self.engine, "connect")
+            def _set_sqlite_pragma(dbapi_conn, _connection_record) -> None:
+                cursor = dbapi_conn.cursor()
+                cursor.execute("PRAGMA journal_mode=WAL;")
+                cursor.execute("PRAGMA synchronous=NORMAL;")
+                cursor.execute("PRAGMA foreign_keys=ON;")
+                cursor.close()
+        else:
+            pg_url, pg_connect_args = _prepare_postgres_engine_args(url)
+            self.engine = create_engine(
+                pg_url,
+                connect_args=pg_connect_args,
+                pool_pre_ping=True,
+                pool_recycle=300,
+                pool_size=5,
+                max_overflow=5,
+                future=True,
+            )
 
         self.SessionLocal = sessionmaker(
             bind=self.engine,
@@ -48,19 +102,37 @@ class DatabaseManager:
         self._apply_migrations()
 
     def _apply_migrations(self) -> None:
-        """Apply additive schema migrations for existing SQLite databases."""
+        """Apply additive schema migrations cleanly on SQLite or PostgreSQL."""
         with self.engine.begin() as conn:
-            cols = {
-                row[1]
-                for row in conn.execute(text("PRAGMA table_info(scan_history)")).fetchall()
-            }
-            if cols and "source" not in cols:
-                conn.execute(
-                    text("ALTER TABLE scan_history ADD COLUMN source VARCHAR(24) NOT NULL DEFAULT 'text'")
-                )
-                conn.execute(
-                    text("CREATE INDEX IF NOT EXISTS ix_scan_history_source ON scan_history (source)")
-                )
+            if self.is_sqlite:
+                cols = {
+                    row[1]
+                    for row in conn.execute(text("PRAGMA table_info(scan_history)")).fetchall()
+                }
+                if cols and "source" not in cols:
+                    conn.execute(
+                        text("ALTER TABLE scan_history ADD COLUMN source VARCHAR(24) NOT NULL DEFAULT 'text'")
+                    )
+                    conn.execute(
+                        text("CREATE INDEX IF NOT EXISTS ix_scan_history_source ON scan_history (source)")
+                    )
+            else:
+                cols = {
+                    row[0]
+                    for row in conn.execute(
+                        text(
+                            "SELECT column_name FROM information_schema.columns "
+                            "WHERE table_name = 'scan_history'"
+                        )
+                    ).fetchall()
+                }
+                if cols and "source" not in cols:
+                    conn.execute(
+                        text("ALTER TABLE scan_history ADD COLUMN IF NOT EXISTS source VARCHAR(24) NOT NULL DEFAULT 'text'")
+                    )
+                    conn.execute(
+                        text("CREATE INDEX IF NOT EXISTS ix_scan_history_source ON scan_history (source)")
+                    )
 
     def get_session(self) -> Session:
         return self.SessionLocal()
@@ -69,18 +141,24 @@ class DatabaseManager:
 _db_manager: Optional[DatabaseManager] = None
 
 
-def init_db_manager(db_path: Path) -> DatabaseManager:
+def init_db_manager(
+    db_path: Optional[Path] = None,
+    database_url: Optional[str] = None,
+) -> DatabaseManager:
     global _db_manager
-    _db_manager = DatabaseManager(db_path)
+    _db_manager = DatabaseManager(db_path=db_path, database_url=database_url)
     _db_manager.create_tables()
     return _db_manager
 
 
-def get_db_manager(db_path: Optional[Path] = None) -> DatabaseManager:
+def get_db_manager(
+    db_path: Optional[Path] = None,
+    database_url: Optional[str] = None,
+) -> DatabaseManager:
     global _db_manager
     if _db_manager is None:
-        if db_path is None:
+        if db_path is None and database_url is None:
             from backend.app.core.config import get_settings
-            db_path = get_settings().database_path
-        return init_db_manager(db_path)
+            database_url = get_settings().resolved_database_url
+        return init_db_manager(db_path=db_path, database_url=database_url)
     return _db_manager

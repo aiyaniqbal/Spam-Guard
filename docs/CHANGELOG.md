@@ -4,6 +4,28 @@ All notable architecture, UI, backend, and tooling changes are recorded here chr
 
 ---
 
+## [2026-12-06] — Vercel + Neon PostgreSQL Support & Client Browser OCR Fallback
+
+### Added
+- **Dual SQLite / Neon PostgreSQL Support (`backend/app/core/config.py`, `backend/app/database/db.py`):**
+  - Added `normalize_database_url()` and `Settings.resolved_database_url` supporting `SPAMGUARD_DATABASE_URL` or standard Vercel `DATABASE_URL` / `POSTGRES_URL` (`postgres://` / `postgresql://` -> pure-Python `postgresql+pg8000://`).
+  - Updated `DatabaseManager` with SQLite WAL pragma guards (`is_sqlite`), `_prepare_postgres_engine_args()` (`sslmode=require` -> `ssl_context`, serverless pooling), and idempotent `information_schema` column migration for Postgres alongside SQLite `PRAGMA` migration.
+  - Added serverless cold-start fallback `ensure_runtime_ready()` in `backend/app/api/__init__.py` and `routes_health.py` so endpoints load model and DB gracefully even if ASGI lifespan is bypassed.
+- **Vercel Deployment Configuration (`vercel.json`, `.vercelignore`, `api/`):**
+  - Replaced root `api.py` with package `api/__init__.py` (`uvicorn api:app` compatible) and `api/index.py` (Vercel Python serverless ASGI handler) so local `run.bat` and Vercel resolve cleanly without module/directory collisions.
+  - Added `vercel.json` (Vite frontend static CDN `outputDirectory: "frontend/dist"`, API rewrites including header-aware `/history` routing, strict CSP with `'wasm-unsafe-eval'` / `blob:` for browser WASM OCR).
+  - Added `.vercelignore` keeping serverless bundle slim (omitting raw `datasets/`, training scripts, local DBs, `frontend/node_modules/`, and unused email/legacy artifacts).
+- **Client-Side Browser OCR Fallback (`frontend/src/lib/browserOcr.js`, `frontend/src/pages/DetectorPage.jsx`):**
+  - Installed `tesseract.js` (`7.0.0`) as a lazy-loaded browser chunk (`15.83 kB` bundle wrapper). When server-side Tesseract binary or `opencv-python-headless` is unavailable (`ocr_available: false` or HTTP `503`), `[ image_mount ]` runs WebAssembly OCR privately in the visitor's browser while preserving thumbnail preview, low-confidence token flags, editable text verification, and `source: "ocr"` persistence.
+- **Dependencies Split (`requirements.txt`, `requirements-local.txt`):**
+  - Trimmed root `requirements.txt` to inference runtime packages + pure-Python `pg8000` to stay within Vercel's serverless bundle size limit and avoid unsigned native DB DLL issues.
+  - Moved heavy training/local-only packages (`opencv-python-headless`, `pytesseract`, `pandas`, `nltk`, `huggingface-hub`, `pytest`) into `requirements-local.txt`.
+
+### Removed
+- Removed root `api.py` after unifying into `api/__init__.py` and `api/index.py`.
+
+---
+
 ## [2026-12-06] — v4 Feature Release: Local OCR Screenshot Input, Plain-Language Explanations & Repo Cleanup
 
 ### Added
