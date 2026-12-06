@@ -4,6 +4,16 @@ All notable architecture, UI, backend, and tooling changes are recorded here chr
 
 ---
 
+## [2026-12-06] — Fix Vercel `api/index.py` `sys.path` Root Import & Diagnostic Health Check
+
+### Fixed
+- **Vercel Serverless Root Import (`api/index.py`, `vercel.json`):** Added explicit project root `sys.path` injection before importing `backend.app.main` (fixing `ModuleNotFoundError: No module named 'backend'` -> `500: FUNCTION_INVOCATION_FAILED` when Vercel loads `/var/task/api/index.py` in isolation) and added `backend/app/**` to `vercel.json` `includeFiles`.
+- **URL Quote Sanitization (`backend/app/core/config.py`):** Stripped accidental surrounding quotes around pasted `DATABASE_URL` / `POSTGRES_URL` strings in `normalize_database_url()`.
+- **Non-Crashing Diagnostic `/health` (`backend/app/api/routes_health.py`):** Separated model load and DB connectivity checks with sanitized error strings and `db_backend` reporting so `/health` returns structured diagnostics (`200`) instead of `500` even if DB configuration needs adjustment.
+- **Regression Test (`backend/tests/test_v4_features.py`):** Added `test_vercel_entrypoint_loads_isolated_without_root_on_sys_path` using `python -P` + `spec_from_file_location`.
+
+---
+
 ## [2026-12-06] — Fix Vercel Serverless Bundle Globs (`includeFiles`), `/tmp` Fallback & Safe Error Diagnostics
 
 ### Fixed

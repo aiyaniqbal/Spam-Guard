@@ -14,7 +14,7 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 
 def normalize_database_url(raw_url: str) -> str:
     """Normalize Neon / Heroku style postgres URLs for SQLAlchemy + pure-Python pg8000."""
-    url = raw_url.strip()
+    url = raw_url.strip().strip('"').strip("'")
     if url.startswith("postgres://"):
         return "postgresql+pg8000://" + url[len("postgres://") :]
     if url.startswith("postgresql://"):

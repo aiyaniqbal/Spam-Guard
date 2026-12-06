@@ -315,3 +315,21 @@ def test_pure_python_lite_model_matches_sklearn_parity() -> None:
     py_probs = [p[1] for p in lite.predict_proba(samples)]
     for sp, pp in zip(sk_probs, py_probs):
         assert abs(float(sp) - float(pp)) < 1e-8
+
+
+def test_vercel_entrypoint_loads_isolated_without_root_on_sys_path() -> None:
+    import subprocess
+    import sys
+
+    from backend.app.core.config import ROOT_DIR
+
+    entry = (ROOT_DIR / "api" / "index.py").resolve()
+    code = (
+        "import importlib.util; "
+        f"spec = importlib.util.spec_from_file_location('vc_index', {str(entry)!r}); "
+        "mod = importlib.util.module_from_spec(spec); "
+        "spec.loader.exec_module(mod); "
+        "assert hasattr(mod, 'app')"
+    )
+    proc = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, text=True)
+    assert proc.returncode == 0, f"Isolated Vercel import failed: {proc.stderr}"
