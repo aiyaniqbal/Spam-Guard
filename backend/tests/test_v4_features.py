@@ -290,3 +290,28 @@ def test_neon_postgres_config_dialect_and_vercel_cold_start(monkeypatch) -> None
             asyncio.run(_hit_without_lifespan())
         finally:
             get_db_manager().engine.dispose()
+
+
+def test_pure_python_lite_model_matches_sklearn_parity() -> None:
+    import joblib
+    from backend.app.core.config import ROOT_DIR
+    from backend.app.ml.pure_model import PureTextPipeline
+
+    lite_path = ROOT_DIR / "artifacts" / "models" / "spamguard_sms_v3_lite.json.gz"
+    joblib_path = ROOT_DIR / "artifacts" / "models" / "spamguard_sms_pipeline_v3.joblib"
+    assert lite_path.exists()
+    assert joblib_path.exists()
+
+    lite = PureTextPipeline.from_lite_file(lite_path)
+    sk = joblib.load(joblib_path)
+
+    samples = [
+        "URGENT! Your bank account is blocked. Verify OTP 847291 immediately at http://bit.ly/bank-kyc",
+        "Hey bro are we still meeting at the bank between 2 and 4 pm?",
+        "Your HDFC Bank OTP for transaction of Rs 1,250 is 492817. Do not share it with anyone.",
+        "USPS: Your package cannot be delivered due to unpaid $2.99 shipping fee. Visit https://usps-redeliver.top",
+    ]
+    sk_probs = sk.predict_proba(samples)[:, 1]
+    py_probs = [p[1] for p in lite.predict_proba(samples)]
+    for sp, pp in zip(sk_probs, py_probs):
+        assert abs(float(sp) - float(pp)) < 1e-8

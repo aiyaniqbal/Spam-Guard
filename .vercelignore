@@ -12,7 +12,7 @@ datasets/raw/
 datasets/processed/
 ml/
 artifacts/legacy/
-artifacts/models/spamguard_email_pipeline_v1.joblib
+artifacts/models/*.joblib
 backend/tests/
 frontend/node_modules/
 docs/

@@ -1,4 +1,4 @@
-"""Model artifact and metadata loader with compatibility verification."""
+"""Model artifact and metadata loader supporting zero-dependency lite runtime and joblib fallback."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-import joblib
+from backend.app.ml.pure_model import PureTextPipeline
 
 
 @dataclass
@@ -27,12 +27,23 @@ def load_model_bundle(model_path: Path, metadata_path: Path, force_reload: bool 
     if _cached_bundle is not None and not force_reload:
         return _cached_bundle
 
-    if not model_path.exists():
-        raise FileNotFoundError(f"Model pipeline artifact missing at {model_path}")
     if not metadata_path.exists():
         raise FileNotFoundError(f"Model metadata missing at {metadata_path}")
 
-    pipeline = joblib.load(model_path)
+    lite_path = model_path.parent / "spamguard_sms_v3_lite.json.gz"
+    pipeline: Any = None
+
+    # Prefer zero-dependency pure-Python artifact when present for fast cold starts & small bundles
+    if model_path.name == "spamguard_sms_pipeline_v3.joblib" and lite_path.exists():
+        pipeline = PureTextPipeline.from_lite_file(lite_path)
+    elif model_path.exists():
+        import joblib
+        pipeline = joblib.load(model_path)
+    elif lite_path.exists():
+        pipeline = PureTextPipeline.from_lite_file(lite_path)
+    else:
+        raise FileNotFoundError(f"Model pipeline artifact missing at {model_path} and {lite_path}")
+
     if not hasattr(pipeline, "predict_proba"):
         raise RuntimeError("Loaded model pipeline does not expose calibrated predict_proba().")
 

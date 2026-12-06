@@ -8,8 +8,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, List, Optional
 
-from PIL import Image, ImageOps, UnidentifiedImageError
-
 ALLOWED_IMAGE_FORMATS = frozenset({"PNG", "JPEG", "WEBP"})
 DEFAULT_MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
 LOW_CONFIDENCE_THRESHOLD = 70.0
@@ -162,14 +160,15 @@ def _deskew_gray(gray: Any) -> Any:
     )
 
 
-def preprocess_screenshot_for_ocr(image: Image.Image) -> Any:
+def preprocess_screenshot_for_ocr(image: Any) -> Any:
     """Apply grayscale conversion, dark-mode normalization, upscale, denoise, adaptive threshold, and deskew."""
     try:
         import cv2
         import numpy as np
+        from PIL import Image, ImageOps
     except ImportError as exc:
         raise OcrEngineUnavailableError(
-            "Server-side OpenCV OCR preprocessing is not installed in this environment."
+            "Server-side OpenCV/Pillow OCR dependencies are not installed in this environment."
         ) from exc
 
     oriented = ImageOps.exif_transpose(image)
@@ -218,10 +217,11 @@ def extract_text_from_image(
     """Validate an uploaded screenshot image, preprocess via OpenCV, and run Tesseract OCR."""
     try:
         import pytesseract
+        from PIL import Image, UnidentifiedImageError
         from pytesseract import Output
     except ImportError as exc:
         raise OcrEngineUnavailableError(
-            "Server-side pytesseract OCR package is not installed in this runtime."
+            "Server-side pytesseract/Pillow OCR packages are not installed in this runtime."
         ) from exc
 
     if not image_bytes:

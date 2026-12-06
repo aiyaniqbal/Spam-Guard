@@ -4,6 +4,22 @@ All notable architecture, UI, backend, and tooling changes are recorded here chr
 
 ---
 
+## [2026-12-06] — Zero-Dependency Pure-Python ML Runtime & Vercel Bundle Optimization (< 40 MB)
+
+### Added
+- **Pure-Python Inference Engine (`backend/app/ml/porter_stemmer.py`, `backend/app/ml/pure_model.py`, `artifacts/models/spamguard_sms_v3_lite.json.gz`):**
+  - Exported `spamguard_sms_v3_lite.json.gz` (`538.5 KB`) containing exact TF-IDF word/char vocabularies, IDF weights, logistic coefficients, and intercept.
+  - Added `PureTextPipeline` and zero-dependency `PorterStemmer` (`NLTK_EXTENSIONS` parity), verified against `spamguard_sms_pipeline_v3.joblib` across all `2,055` untouched test SMS rows with `0` stem mismatches and `max_abs_diff = 2.69e-11`.
+  - Updated `backend/app/ml/model_loader.py` to prefer `spamguard_sms_v3_lite.json.gz`, removing `scipy` (`130.7 MB`), `numpy` (`50.7 MB`), `scikit-learn` (`39.7 MB`), `joblib` (`1.9 MB`), and `Pillow` (`15.5 MB`) from Vercel's serverless lambda (`282.60 MB` -> `< 40 MB`).
+- **Tests:** Added `test_pure_python_lite_model_matches_sklearn_parity` in `backend/tests/test_v4_features.py`.
+
+### Changed
+- Trimmed `requirements.txt` strictly to lightweight ASGI, DB, and HTTP runtime deps (`fastapi`, `uvicorn`, `pydantic`, `pydantic-settings`, `python-dotenv`, `SQLAlchemy`, `pg8000`, `httpx`, `python-multipart`); moved `scikit-learn`, `numpy`, `joblib`, `Pillow`, and local OCR/training packages into `requirements-local.txt`.
+- Made `Pillow` import lazy inside `backend/app/ml/ocr.py` so environments without `Pillow` still boot cleanly and report OCR unavailable gracefully.
+- Updated `vercel.json` and `.vercelignore` to package `spamguard_sms_v3_lite.json.gz` instead of `.joblib` artifacts.
+
+---
+
 ## [2026-12-06] — Vercel + Neon PostgreSQL Support & Client Browser OCR Fallback
 
 ### Added

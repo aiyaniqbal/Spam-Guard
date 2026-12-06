@@ -209,7 +209,7 @@ SpamGuard/
 │   └── train_and_evaluate.py      # 9-model benchmark, calibration, untouched test & email exp
 ├── artifacts/
 │   ├── legacy/                    # Backups of original v2 spam_model.pkl & vectorizer.pkl
-│   ├── models/                    # spamguard_sms_pipeline_v3.joblib & isolated email model
+│   ├── models/                    # spamguard_sms_v3_lite.json.gz (Vercel/runtime) + full .joblib models
 │   └── metadata/                  # Evaluation JSON/MD reports
 └── docs/
     ├── API.md                     # HTTP endpoint schemas & examples
