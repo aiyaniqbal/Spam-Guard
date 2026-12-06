@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import tempfile
 from pathlib import Path
 
@@ -28,17 +29,24 @@ async def _run_integration_suite() -> None:
 
                     # 2. All 9 pages & security headers & CSP (no inline scripts)
                     pages = ["/", "/detect", "/batch-scan", "/history", "/analytics", "/link-inspector", "/model-data", "/how-it-works", "/about"]
+                    home_html = ""
                     for route in pages:
                         r = await client.get(route, headers={"Accept": "text/html,application/xhtml+xml"})
                         assert r.status_code == 200, f"Route {route} failed"
                         assert "text/html" in r.headers.get("content-type", ""), f"{route} returned {r.headers.get('content-type')}"
                         assert "content-security-policy" in r.headers
                         assert "<script>" not in r.text
+                        if route == "/":
+                            home_html = r.text
 
-                    # Assets check
-                    for asset in ("/assets/css/tokens.css", "/assets/css/layout.css", "/assets/css/components.css", "/assets/js/api.js", "/assets/js/ui.js"):
-                        ar = await client.get(asset)
-                        assert ar.status_code == 200, f"Asset {asset} failed"
+                    # Compiled Vite React+Tailwind bundle assets check
+                    asset_urls = sorted(set(re.findall(r'/(assets/[^"\'>\s]+\.(?:css|js))', home_html)))
+                    assert any(u.endswith(".css") for u in asset_urls), "Missing bundled CSS asset reference"
+                    assert any(u.endswith(".js") for u in asset_urls), "Missing bundled JS asset reference"
+                    for asset in asset_urls:
+                        ar = await client.get(f"/{asset}")
+                        assert ar.status_code == 200, f"Asset /{asset} failed"
+                        assert len(ar.text) > 100
 
                     # 3. Single predict: valid spam, valid ham, invalid empty, invalid oversized
                     p_spam = await client.post("/predict", json={"text": "URGENT! Your bank account is blocked. Verify OTP 847291 at http://bit.ly/bank-kyc"})

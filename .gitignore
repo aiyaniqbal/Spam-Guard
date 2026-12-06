@@ -22,3 +22,6 @@ datasets/processed/*.csv
 # IDE
 .vscode/
 .idea/
+
+# Frontend Dependencies (built dist/ is tracked for zero-build FastAPI serving)
+frontend/node_modules/

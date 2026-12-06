@@ -1,0 +1,53 @@
+/* Liminal Terminal Design Tokens
+ * Both themes verified >= 4.5:1 WCAG AA contrast for --text, --text-dim,
+ * --phosphor, --danger, --safe, --warn against --void and --panel,
+ * and --on-phosphor against --phosphor.
+ */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --void: #09090b;
+  --panel: #0e0f12;
+  --line: #1e2024;
+  --text: #c9cdd3;
+  --text-dim: #797f8a;
+  --phosphor: #8ff5e0;
+  --phosphor-dim: #3a5f58;
+  --on-phosphor: #06211c;
+  --danger: #ff5c5c;
+  --safe: #6fe394;
+  --warn: #f5c25c;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --void: #eef0ec;
+    --panel: #e3e6df;
+    --line: #c3c9bd;
+    --text: #1b2420;
+    --text-dim: #5b655e;
+    --phosphor: #0d7362;
+    --phosphor-dim: #9bb5ac;
+    --on-phosphor: #f3fbf8;
+    --danger: #b8342b;
+    --safe: #197341;
+    --warn: #895c07;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --void: #eef0ec;
+  --panel: #e3e6df;
+  --line: #c3c9bd;
+  --text: #1b2420;
+  --text-dim: #5b655e;
+  --phosphor: #0d7362;
+  --phosphor-dim: #9bb5ac;
+  --on-phosphor: #f3fbf8;
+  --danger: #b8342b;
+  --safe: #197341;
+  --warn: #895c07;
+}

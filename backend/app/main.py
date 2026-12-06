@@ -8,7 +8,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from backend.app.api.image_predict import router as image_predict_router
 from backend.app.api.routes_analytics import router as analytics_router
+from backend.app.api.routes_explain import router as explain_router
 from backend.app.api.routes_health import router as health_router
 from backend.app.api.routes_history import router as history_router
 from backend.app.api.routes_links import router as links_router
@@ -21,18 +23,18 @@ from backend.app.database.db import init_db_manager
 from backend.app.ml.model_loader import load_model_bundle
 
 FRONTEND_DIR = ROOT_DIR / "frontend"
-PAGES_DIR = FRONTEND_DIR / "pages"
-ASSETS_DIR = FRONTEND_DIR / "assets"
+DIST_DIR = FRONTEND_DIR / "dist"
+ASSETS_DIR = DIST_DIR / "assets"
 
 PAGE_ROUTES = {
     "/": "index.html",
-    "/detect": "detect.html",
-    "/batch-scan": "batch-scan.html",
-    "/analytics": "analytics.html",
-    "/link-inspector": "link-inspector.html",
-    "/model-data": "model-data.html",
-    "/how-it-works": "how-it-works.html",
-    "/about": "about.html",
+    "/detect": "index.html",
+    "/batch-scan": "index.html",
+    "/analytics": "index.html",
+    "/link-inspector": "index.html",
+    "/model-data": "index.html",
+    "/how-it-works": "index.html",
+    "/about": "index.html",
 }
 
 
@@ -79,10 +81,16 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         SecurityMiddleware,
         max_body_bytes=settings.max_request_body_bytes,
         rate_limiter=limiter,
+        route_body_limits={
+            "/predict/image": settings.max_image_upload_bytes,
+            "/predict/image/extract": settings.max_image_upload_bytes,
+        },
     )
 
     application.include_router(health_router)
     application.include_router(predict_router)
+    application.include_router(image_predict_router)
+    application.include_router(explain_router)
     application.include_router(history_router)
     application.include_router(analytics_router)
     application.include_router(model_router)
@@ -92,8 +100,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         application.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 
     def _serve_page(filename: str) -> FileResponse:
-        page_path = (PAGES_DIR / filename).resolve()
-        if PAGES_DIR.resolve() not in page_path.parents or not page_path.exists():
+        page_path = (DIST_DIR / filename).resolve()
+        if DIST_DIR.resolve() not in page_path.parents or not page_path.exists():
             raise HTTPException(status_code=404, detail="Frontend page not found.")
         return FileResponse(path=str(page_path), media_type="text/html; charset=utf-8")
 

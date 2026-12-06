@@ -1,0 +1,164 @@
+@import "./tokens.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    box-shadow: none !important;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background-color: var(--void);
+    color: var(--text);
+    font-family: "IBM Plex Mono", "Space Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  input,
+  textarea,
+  select,
+  button,
+  pre,
+  code {
+    font-family: inherit;
+  }
+
+  a {
+    color: var(--phosphor);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* High-visibility phosphor focus ring across all interactive elements */
+  :focus-visible {
+    outline: 2px solid var(--phosphor);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--phosphor);
+    color: var(--on-phosphor);
+  }
+}
+
+/* Hard-step terminal cursor blink (no soft fade pulse) */
+@keyframes term-step-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.14;
+  }
+}
+
+.term-dot-live {
+  animation: term-step-blink 1.2s steps(1, end) infinite;
+}
+
+/* Fast line-level step-in reveal (150-200ms staggers) */
+@keyframes term-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.term-log-line {
+  opacity: 0;
+  animation: term-line-in 120ms steps(2, end) forwards;
+}
+
+.term-stagger-0 { animation-delay: 0ms; }
+.term-stagger-1 { animation-delay: 150ms; }
+.term-stagger-2 { animation-delay: 300ms; }
+.term-stagger-3 { animation-delay: 460ms; }
+.term-stagger-4 { animation-delay: 610ms; }
+.term-stagger-5 { animation-delay: 760ms; }
+.term-stagger-6 { animation-delay: 910ms; }
+
+/* Eased confidence bar fill over ~1s */
+.term-bar-fill {
+  transition: width 1000ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Masked sparse ASCII background fog */
+.term-fog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+  color: var(--phosphor-dim);
+  opacity: 0.22;
+  font-size: 13px;
+  line-height: 1.35;
+  letter-spacing: 0.08em;
+  white-space: pre;
+  -webkit-mask-image: radial-gradient(ellipse 80% 58% at 50% 12%, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 80% 58% at 50% 12%, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+}
+
+/* Wordmark sizing: responsive clamp with clean zero-overflow */
+.term-wordmark-pre {
+  font-size: clamp(0.46rem, 1.35vw, 0.88rem);
+  line-height: 1.12;
+  letter-spacing: 0;
+}
+
+.term-wordmark-compact {
+  font-size: clamp(0.68rem, 2.7vw, 0.86rem);
+  line-height: 1.15;
+}
+
+/* Subtle custom scrollbars inside log buffers */
+.term-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.term-scroll::-webkit-scrollbar-track {
+  background: var(--void);
+}
+.term-scroll::-webkit-scrollbar-thumb {
+  background: var(--line);
+}
+.term-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--phosphor-dim);
+}
+
+/* Mandatory reduced-motion collapse */
+@media (prefers-reduced-motion: reduce) {
+  .term-dot-live {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  .term-log-line {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .term-bar-fill {
+    transition: none !important;
+  }
+}
