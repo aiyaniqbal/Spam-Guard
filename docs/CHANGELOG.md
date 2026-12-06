@@ -8,7 +8,8 @@ All notable architecture, UI, backend, and tooling changes are recorded here chr
 
 ### Fixed
 - **Vercel `includeFiles` Brace Glob (`vercel.json`):** Changed comma-separated string to Vercel brace-expansion syntax `{artifacts/models/spamguard_sms_v3_lite.json.gz,artifacts/metadata/**,datasets/reports/**}` so model and metadata artifacts are packaged into `api/index.py` instead of throwing `FileNotFoundError` (`500`).
-- **Vercel Read-Only Filesystem Guard (`backend/app/core/config.py`, `backend/app/database/db.py`):** Falls back SQLite to writable `/tmp/spamguard.db` when `VERCEL=1` without a Neon `DATABASE_URL` env var, and tuned Neon Postgres serverless pool sizing (`pool_size=2`, `max_overflow=3`, `pool_recycle=60`).
+- **Vercel Read-Only Filesystem Guard & PgBouncer `NullPool` (`backend/app/core/config.py`, `backend/app/database/db.py`):** Falls back SQLite to writable `/tmp/spamguard.db` when `VERCEL=1` without a Neon `DATABASE_URL` env var, and uses `NullPool` automatically on `VERCEL` or Neon `-pooler` endpoints so frozen serverless sockets never linger across PgBouncer transactions.
+- **Secret Hygiene (`.gitignore`, `.vercelignore`):** Explicitly excluded `.env` and `.env.*` (preserving `.env.example`) from Git commits and Vercel uploads.
 - **Sanitized Error Reporting (`backend/app/main.py`):** Added unhandled-exception JSON handler stripping any credentials from exception strings so API failures return structured diagnostics instead of opaque `http_500`.
 
 ---

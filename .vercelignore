@@ -1,5 +1,8 @@
-# Exclude local-only raw datasets, training scripts, backups, DBs & node_modules from Vercel uploads
+# Exclude local-only raw datasets, secrets, training scripts, backups, DBs & node_modules from Vercel uploads
 .git/
+.env
+.env.*
+!.env.example
 .pytest_cache/
 .ruff_cache/
 .venv/

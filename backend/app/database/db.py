@@ -1,6 +1,7 @@
 """SQLite & Neon PostgreSQL engine and session lifecycle management."""
 from __future__ import annotations
 
+import os
 import ssl
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -9,6 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 
 class Base(DeclarativeBase):
@@ -78,15 +80,21 @@ class DatabaseManager:
                 cursor.close()
         else:
             pg_url, pg_connect_args = _prepare_postgres_engine_args(url)
-            self.engine = create_engine(
-                pg_url,
-                connect_args=pg_connect_args,
-                pool_pre_ping=True,
-                pool_recycle=60,
-                pool_size=2,
-                max_overflow=3,
-                future=True,
-            )
+            use_null_pool = bool(os.environ.get("VERCEL")) or "-pooler." in pg_url
+            engine_kwargs: Dict[str, Any] = {
+                "connect_args": pg_connect_args,
+                "future": True,
+            }
+            if use_null_pool:
+                engine_kwargs["poolclass"] = NullPool
+            else:
+                engine_kwargs.update(
+                    pool_pre_ping=True,
+                    pool_recycle=60,
+                    pool_size=2,
+                    max_overflow=3,
+                )
+            self.engine = create_engine(pg_url, **engine_kwargs)
 
         self.SessionLocal = sessionmaker(
             bind=self.engine,
