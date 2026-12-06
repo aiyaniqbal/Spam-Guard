@@ -13,9 +13,32 @@ class IndicatorOut(BaseModel):
     evidence: str = ""
 
 
+class OcrWordOut(BaseModel):
+    text: str
+    confidence: float
+    left: int
+    top: int
+    width: int
+    height: int
+    low_confidence: bool = False
+
+
+class OcrSummaryOut(BaseModel):
+    extracted_text: str
+    ocr_confidence: float = Field(..., ge=0.0, le=100.0)
+    word_count: int = Field(..., ge=0)
+    image_width: int = 0
+    image_height: int = 0
+    image_format: str = ""
+    warnings: List[str] = Field(default_factory=list)
+    words: List[OcrWordOut] = Field(default_factory=list)
+
+
 class PredictRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000, description="Message text to analyze")
     save_history: bool = Field(default=True, description="Whether to persist scan in SQLite history")
+    explain: bool = Field(default=False, description="Include jargon-free plain-language explanation")
+    source: Literal["text", "ocr"] = Field(default="text", description="Input origin: text or ocr")
 
     @field_validator("text")
     @classmethod
@@ -38,6 +61,7 @@ class PredictionResult(BaseModel):
     rule_score: float = Field(..., ge=0.0, le=1.0)
     model_version: str
     scan_type: Literal["single", "batch"] = "single"
+    source: Literal["text", "ocr"] = "text"
     reasons: List[str] = Field(default_factory=list)
     categories: List[str] = Field(default_factory=list)
     indicators: List[IndicatorOut] = Field(default_factory=list)
@@ -46,6 +70,8 @@ class PredictionResult(BaseModel):
     scan_summary: str
     disclaimer: str
     created_at: str
+    plain_explanation: Optional[str] = None
+    ocr: Optional[OcrSummaryOut] = None
 
 
 class BatchPredictRequest(BaseModel):

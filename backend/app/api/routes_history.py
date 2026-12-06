@@ -17,7 +17,7 @@ from backend.app.schemas.history import (
 )
 
 router = APIRouter(prefix="/history", tags=["history"])
-HISTORY_HTML_PATH = ROOT_DIR / "frontend" / "pages" / "history.html"
+HISTORY_HTML_PATH = ROOT_DIR / "frontend" / "dist" / "index.html"
 
 
 @router.get("", response_model=None)
@@ -25,6 +25,7 @@ def list_history(
     request: Request,
     q: Optional[str] = Query(default=None, max_length=200),
     verdict: Optional[str] = Query(default=None, pattern="^(all|spam|ham|uncertain)$"),
+    source: Optional[str] = Query(default=None, pattern="^(all|text|ocr)$"),
     date_from: Optional[str] = Query(default=None, max_length=32),
     date_to: Optional[str] = Query(default=None, max_length=32),
     limit: int = Query(default=50, ge=1, le=200),
@@ -37,9 +38,11 @@ def list_history(
             return FileResponse(path=str(HISTORY_HTML_PATH), media_type="text/html; charset=utf-8")
     repo = ScanHistoryRepository(db)
     v_filter = None if (not verdict or verdict == "all") else verdict
+    s_filter = None if (not source or source == "all") else source
     total, items = repo.list(
         q=q,
         verdict=v_filter,
+        source=s_filter,
         date_from=date_from,
         date_to=date_to,
         limit=limit,
@@ -57,13 +60,15 @@ def list_history(
 def export_history_csv(
     q: Optional[str] = Query(default=None, max_length=200),
     verdict: Optional[str] = Query(default=None, pattern="^(all|spam|ham|uncertain)$"),
+    source: Optional[str] = Query(default=None, pattern="^(all|text|ocr)$"),
     date_from: Optional[str] = Query(default=None, max_length=32),
     date_to: Optional[str] = Query(default=None, max_length=32),
     db: Session = Depends(get_db),
 ) -> Response:
     repo = ScanHistoryRepository(db)
     v_filter = None if (not verdict or verdict == "all") else verdict
-    csv_data = repo.export_csv(q=q, verdict=v_filter, date_from=date_from, date_to=date_to)
+    s_filter = None if (not source or source == "all") else source
+    csv_data = repo.export_csv(q=q, verdict=v_filter, source=s_filter, date_from=date_from, date_to=date_to)
     return Response(
         content=csv_data,
         media_type="text/csv; charset=utf-8",

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     max_message_length: int = Field(default=2000, ge=100, le=10000)
     max_batch_size: int = Field(default=100, ge=1, le=500)
     max_request_body_bytes: int = Field(default=524288, ge=4096)  # 512 KB
+    max_image_upload_bytes: int = Field(default=8 * 1024 * 1024, ge=65536)  # 8 MB
+    tesseract_cmd: Optional[str] = None
     rate_limit_requests_per_minute: int = Field(default=120, ge=10)
     log_level: str = "INFO"
 

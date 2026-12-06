@@ -56,6 +56,7 @@ def _row_to_dict(row: ScanHistory) -> Dict[str, Any]:
         "extracted_urls": json.loads(row.extracted_urls_json or "[]"),
         "model_version": row.model_version,
         "scan_type": row.scan_type,
+        "source": getattr(row, "source", "text") or "text",
         "created_at": _to_iso(row.created_at),
     }
 
@@ -81,6 +82,7 @@ def _parse_date_bound(date_str: Optional[str], end_of_day: bool = False) -> Opti
 def _build_filters(
     q: Optional[str] = None,
     verdict: Optional[str] = None,
+    source: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
 ) -> List[Any]:
@@ -94,6 +96,8 @@ def _build_filters(
         )
     if verdict and verdict.strip().lower() in {"spam", "ham", "uncertain"}:
         clauses.append(ScanHistory.verdict == verdict.strip().lower())
+    if source and source.strip().lower() in {"text", "ocr"}:
+        clauses.append(ScanHistory.source == source.strip().lower())
     dt_from = _parse_date_bound(date_from, end_of_day=False)
     if dt_from is not None:
         clauses.append(ScanHistory.created_at >= dt_from)
@@ -122,6 +126,7 @@ class ScanHistoryRepository:
         extracted_urls: List[str],
         model_version: str,
         scan_type: str = "single",
+        source: str = "text",
         created_at: Optional[datetime] = None,
     ) -> Dict[str, Any]:
         rec = ScanHistory(
@@ -139,6 +144,7 @@ class ScanHistoryRepository:
             extracted_urls_json=json.dumps(extracted_urls),
             model_version=model_version,
             scan_type=scan_type,
+            source=source,
             created_at=created_at or datetime.now(timezone.utc),
         )
         self.session.add(rec)
@@ -165,6 +171,7 @@ class ScanHistoryRepository:
                     extracted_urls_json=json.dumps(item.get("extracted_urls") or []),
                     model_version=item["model_version"],
                     scan_type=item.get("scan_type", "batch"),
+                    source=item.get("source", "text"),
                     created_at=item.get("created_at") or datetime.now(timezone.utc),
                 )
             )
@@ -177,12 +184,13 @@ class ScanHistoryRepository:
         *,
         q: Optional[str] = None,
         verdict: Optional[str] = None,
+        source: Optional[str] = None,
         date_from: Optional[str] = None,
         date_to: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
     ) -> Tuple[int, List[Dict[str, Any]]]:
-        clauses = _build_filters(q=q, verdict=verdict, date_from=date_from, date_to=date_to)
+        clauses = _build_filters(q=q, verdict=verdict, source=source, date_from=date_from, date_to=date_to)
         count_stmt = select(func.count(ScanHistory.id))
         list_stmt = select(ScanHistory).order_by(ScanHistory.created_at.desc())
         if clauses:
@@ -223,15 +231,16 @@ class ScanHistoryRepository:
         *,
         q: Optional[str] = None,
         verdict: Optional[str] = None,
+        source: Optional[str] = None,
         date_from: Optional[str] = None,
         date_to: Optional[str] = None,
     ) -> str:
-        _, rows = self.list(q=q, verdict=verdict, date_from=date_from, date_to=date_to, limit=5000, offset=0)
+        _, rows = self.list(q=q, verdict=verdict, source=source, date_from=date_from, date_to=date_to, limit=5000, offset=0)
         buf = io.StringIO()
         writer = csv.writer(buf)
         writer.writerow([
             "id", "created_at", "verdict", "prediction", "confidence_pct",
-            "spam_probability", "ham_probability", "scan_type", "model_version",
+            "spam_probability", "ham_probability", "scan_type", "source", "model_version",
             "categories", "reasons", "extracted_urls", "message",
         ])
         for r in rows:
@@ -244,6 +253,7 @@ class ScanHistoryRepository:
                 r["spam_probability"],
                 r["ham_probability"],
                 r["scan_type"],
+                r["source"],
                 r["model_version"],
                 _csv_safe("; ".join(r["categories"])),
                 _csv_safe("; ".join(r["reasons"])),

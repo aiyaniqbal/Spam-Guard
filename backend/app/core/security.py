@@ -41,24 +41,34 @@ class SecurityMiddleware:
         app: ASGIApp,
         max_body_bytes: int = 524288,
         rate_limiter: SlidingWindowRateLimiter | None = None,
+        route_body_limits: Dict[str, int] | None = None,
     ) -> None:
         self.app = app
         self.max_body_bytes = max_body_bytes
         self.rate_limiter = rate_limiter
+        self.route_body_limits = dict(route_body_limits or {})
+
+    def _limit_for_path(self, path: str) -> int:
+        for prefix, limit in self.route_body_limits.items():
+            if path.startswith(prefix):
+                return limit
+        return self.max_body_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
+        path = scope.get("path", "")
+        effective_max_bytes = self._limit_for_path(path)
         headers = dict((k.lower(), v) for k, v in scope.get("headers", []))
         content_len_raw = headers.get(b"content-length")
         if content_len_raw:
             try:
-                if int(content_len_raw.decode("ascii")) > self.max_body_bytes:
+                if int(content_len_raw.decode("ascii")) > effective_max_bytes:
                     resp = JSONResponse(
                         status_code=413,
-                        content={"detail": f"Request payload exceeds {self.max_body_bytes} bytes limit."},
+                        content={"detail": f"Request payload exceeds {effective_max_bytes} bytes limit."},
                     )
                     await resp(scope, receive, send)
                     return
@@ -67,11 +77,11 @@ class SecurityMiddleware:
                 await resp(scope, receive, send)
                 return
 
-        path = scope.get("path", "")
         if self.rate_limiter and (
             path.startswith("/predict")
             or path.startswith("/links")
             or path.startswith("/history")
+            or path.startswith("/explain")
         ):
             client = scope.get("client")
             client_ip = client[0] if client else "unknown"
@@ -92,7 +102,7 @@ class SecurityMiddleware:
             if message["type"] == "http.request":
                 chunk = message.get("body", b"")
                 received_bytes += len(chunk)
-                if received_bytes > self.max_body_bytes:
+                if received_bytes > effective_max_bytes:
                     body_too_large = True
                     raise ValueError("PayloadTooLarge")
             return message
@@ -112,7 +122,7 @@ class SecurityMiddleware:
                             b"script-src 'self'; "
                             b"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                             b"font-src 'self' https://fonts.gstatic.com; "
-                            b"img-src 'self' data:; "
+                            b"img-src 'self' data: blob:; "
                             b"connect-src 'self'; "
                             b"object-src 'none'; "
                             b"base-uri 'self'; "
@@ -134,7 +144,7 @@ class SecurityMiddleware:
             if body_too_large or str(exc) == "PayloadTooLarge":
                 resp = JSONResponse(
                     status_code=413,
-                    content={"detail": f"Request payload exceeds {self.max_body_bytes} bytes limit."},
+                    content={"detail": f"Request payload exceeds {effective_max_bytes} bytes limit."},
                 )
                 await resp(scope, receive, send_with_headers)
                 return

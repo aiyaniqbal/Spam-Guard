@@ -20,6 +20,7 @@ class HistoryRecord(BaseModel):
     extracted_urls: List[str]
     model_version: str
     scan_type: str
+    source: Literal["text", "ocr"] = "text"
     created_at: str
 
 

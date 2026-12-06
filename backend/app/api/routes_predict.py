@@ -3,15 +3,16 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import List
+from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.app.api import get_app_settings, get_db, get_model_bundle
 from backend.app.core.config import Settings
 from backend.app.core.logging import message_fingerprint
 from backend.app.database.repository import ScanHistoryRepository
+from backend.app.ml.explain import generate_plain_explanation
 from backend.app.ml.model_loader import ModelBundle
 from backend.app.ml.predictor import predict_message
 from backend.app.schemas.prediction import (
@@ -27,18 +28,32 @@ router = APIRouter(tags=["prediction"])
 logger = logging.getLogger("spamguard.predict")
 
 
-@router.post("/predict", response_model=PredictionResult)
-def predict_single(
-    payload: PredictRequest,
-    db: Session = Depends(get_db),
-    bundle: ModelBundle = Depends(get_model_bundle),
-) -> PredictionResult:
-    result = predict_message(payload.text, bundle, scan_type="single")
+def execute_text_prediction(
+    *,
+    text: str,
+    bundle: ModelBundle,
+    db: Session,
+    save_history: bool = True,
+    explain: bool = False,
+    source: str = "text",
+    scan_type: str = "single",
+) -> Dict[str, Any]:
+    """Run unified ML + rules inference, optional SQLite logging, and optional explanation."""
+    result = predict_message(text, bundle, scan_type=scan_type)
+    result["source"] = source
 
-    if payload.save_history:
+    if explain:
+        result["plain_explanation"] = generate_plain_explanation(
+            result["verdict"],
+            result.get("indicators"),
+            result.get("benign_signals"),
+            confidence=result["confidence"],
+        )
+
+    if save_history:
         repo = ScanHistoryRepository(db)
         saved = repo.create(
-            message=payload.text,
+            message=text,
             prediction=result["normalized_label"],
             verdict=result["verdict"],
             class_id=result["class_id"],
@@ -49,20 +64,41 @@ def predict_single(
             categories=result["categories"],
             extracted_urls=result["extracted_urls"],
             model_version=result["model_version"],
-            scan_type="single",
+            scan_type=scan_type,
+            source=source,
         )
         result["id"] = saved["id"]
 
     logger.info(
-        "Single message predicted",
+        "Message predicted",
         extra={
             "extra_fields": {
-                "msg_hash": message_fingerprint(payload.text),
-                "msg_len": len(payload.text),
+                "msg_hash": message_fingerprint(text),
+                "msg_len": len(text),
                 "verdict": result["verdict"],
                 "confidence": result["confidence"],
+                "source": source,
             }
         },
+    )
+    return result
+
+
+@router.post("/predict", response_model=PredictionResult)
+def predict_single(
+    payload: PredictRequest,
+    explain: bool = Query(default=False, description="Include jargon-free plain-language explanation"),
+    db: Session = Depends(get_db),
+    bundle: ModelBundle = Depends(get_model_bundle),
+) -> PredictionResult:
+    result = execute_text_prediction(
+        text=payload.text,
+        bundle=bundle,
+        db=db,
+        save_history=payload.save_history,
+        explain=bool(explain or payload.explain),
+        source=payload.source,
+        scan_type="single",
     )
     return PredictionResult(**result)
 

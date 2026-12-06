@@ -29,6 +29,7 @@ class ScanHistory(Base):
     extracted_urls_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     model_version: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     scan_type: Mapped[str] = mapped_column(String(24), nullable=False, default="single", index=True)
+    source: Mapped[str] = mapped_column(String(24), nullable=False, default="text", index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, index=True
     )

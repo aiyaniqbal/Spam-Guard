@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -45,6 +45,22 @@ class DatabaseManager:
     def create_tables(self) -> None:
         from backend.app.database import models  # noqa: F401
         Base.metadata.create_all(bind=self.engine)
+        self._apply_migrations()
+
+    def _apply_migrations(self) -> None:
+        """Apply additive schema migrations for existing SQLite databases."""
+        with self.engine.begin() as conn:
+            cols = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(scan_history)")).fetchall()
+            }
+            if cols and "source" not in cols:
+                conn.execute(
+                    text("ALTER TABLE scan_history ADD COLUMN source VARCHAR(24) NOT NULL DEFAULT 'text'")
+                )
+                conn.execute(
+                    text("CREATE INDEX IF NOT EXISTS ix_scan_history_source ON scan_history (source)")
+                )
 
     def get_session(self) -> Session:
         return self.SessionLocal()

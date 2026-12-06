@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.api import get_app_settings, get_db
 from backend.app.core.config import Settings
+from backend.app.ml.ocr import resolve_tesseract_cmd
 
 router = APIRouter(tags=["health"])
 
@@ -35,4 +36,5 @@ def health(
         "model_loaded": model_ok,
         "model_version": bundle.model_version if bundle else None,
         "database_ok": db_ok,
+        "ocr_available": resolve_tesseract_cmd(settings.tesseract_cmd) is not None,
     }
