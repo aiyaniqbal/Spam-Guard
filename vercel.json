@@ -6,12 +6,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 30,
-      "includeFiles": [
-        "backend/**",
-        "artifacts/models/spamguard_sms_v3_lite.json.gz",
-        "artifacts/metadata/**",
-        "datasets/reports/**"
-      ]
+      "includeFiles": "{backend/**,artifacts/models/spamguard_sms_v3_lite.json.gz,artifacts/metadata/**,datasets/reports/**}"
     }
   },
   "headers": [

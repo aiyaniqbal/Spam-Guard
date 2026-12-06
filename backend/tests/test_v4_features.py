@@ -334,6 +334,12 @@ def test_vercel_entrypoint_loads_isolated_without_root_on_sys_path() -> None:
     proc = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, text=True)
     assert proc.returncode == 0, f"Isolated Vercel import failed: {proc.stderr}"
 
+    import json
+    v_cfg = json.loads((ROOT_DIR / "vercel.json").read_text(encoding="utf-8"))
+    inc = v_cfg["functions"]["api/index.py"]["includeFiles"]
+    assert isinstance(inc, str) and 0 < len(inc) <= 256
+    assert "backend/**" in inc
+
 
 def test_vercel_quoted_empty_url_and_degraded_db_lifespan(monkeypatch) -> None:
     from backend.app.database import db as db_mod
