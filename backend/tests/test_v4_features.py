@@ -334,7 +334,16 @@ def test_vercel_entrypoint_loads_isolated_without_root_on_sys_path() -> None:
     proc = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, text=True)
     assert proc.returncode == 0, f"Isolated Vercel import failed: {proc.stderr}"
 
+    import ast
     import json
+    tree = ast.parse(entry.read_text(encoding="utf-8"))
+    has_top_level_app = any(
+        (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "app" for t in node.targets))
+        or (isinstance(node, ast.ImportFrom) and any((a.asname or a.name) == "app" for a in node.names))
+        for node in tree.body
+    )
+    assert has_top_level_app, "api/index.py must expose top-level `app` for Vercel AST detection"
+
     v_cfg = json.loads((ROOT_DIR / "vercel.json").read_text(encoding="utf-8"))
     inc = v_cfg["functions"]["api/index.py"]["includeFiles"]
     assert isinstance(inc, str) and 0 < len(inc) <= 256
