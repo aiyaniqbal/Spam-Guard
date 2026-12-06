@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import re
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.image_predict import router as image_predict_router
@@ -97,6 +98,15 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     application.include_router(analytics_router)
     application.include_router(model_router)
     application.include_router(links_router)
+
+    @application.exception_handler(Exception)
+    async def _unhandled_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled server error: %s", type(exc).__name__)
+        safe_msg = re.sub(r"://[^@\s]+@", "://***@", str(exc))
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Server error ({type(exc).__name__}): {safe_msg[:220]}"},
+        )
 
     if ASSETS_DIR.exists():
         application.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")

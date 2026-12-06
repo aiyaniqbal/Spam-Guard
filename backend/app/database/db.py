@@ -82,9 +82,9 @@ class DatabaseManager:
                 pg_url,
                 connect_args=pg_connect_args,
                 pool_pre_ping=True,
-                pool_recycle=300,
-                pool_size=5,
-                max_overflow=5,
+                pool_recycle=60,
+                pool_size=2,
+                max_overflow=3,
                 future=True,
             )
 

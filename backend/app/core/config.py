@@ -58,6 +58,8 @@ class Settings(BaseSettings):
             env_val = os.environ.get(env_key)
             if env_val and env_val.strip():
                 return normalize_database_url(env_val)
+        if os.environ.get("VERCEL"):
+            return "sqlite:////tmp/spamguard.db"
         return f"sqlite:///{self.database_path.as_posix()}"
 
     # Security & request limits

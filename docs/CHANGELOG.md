@@ -4,6 +4,15 @@ All notable architecture, UI, backend, and tooling changes are recorded here chr
 
 ---
 
+## [2026-12-06] — Fix Vercel Serverless Bundle Globs (`includeFiles`), `/tmp` Fallback & Safe Error Diagnostics
+
+### Fixed
+- **Vercel `includeFiles` Brace Glob (`vercel.json`):** Changed comma-separated string to Vercel brace-expansion syntax `{artifacts/models/spamguard_sms_v3_lite.json.gz,artifacts/metadata/**,datasets/reports/**}` so model and metadata artifacts are packaged into `api/index.py` instead of throwing `FileNotFoundError` (`500`).
+- **Vercel Read-Only Filesystem Guard (`backend/app/core/config.py`, `backend/app/database/db.py`):** Falls back SQLite to writable `/tmp/spamguard.db` when `VERCEL=1` without a Neon `DATABASE_URL` env var, and tuned Neon Postgres serverless pool sizing (`pool_size=2`, `max_overflow=3`, `pool_recycle=60`).
+- **Sanitized Error Reporting (`backend/app/main.py`):** Added unhandled-exception JSON handler stripping any credentials from exception strings so API failures return structured diagnostics instead of opaque `http_500`.
+
+---
+
 ## [2026-12-06] — Zero-Dependency Pure-Python ML Runtime & Vercel Bundle Optimization (< 40 MB)
 
 ### Added
