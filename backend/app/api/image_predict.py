@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
-from backend.app.api import get_app_settings, get_db, get_model_bundle
+from backend.app.api import get_app_settings, get_model_bundle, open_db_session
 from backend.app.api.routes_predict import execute_text_prediction
 from backend.app.core.config import Settings
 from backend.app.ml.model_loader import ModelBundle
@@ -51,7 +51,6 @@ async def predict_from_image(
     save_history: bool = Form(default=True),
     explain: bool = Form(default=False),
     explain_query: Optional[bool] = Query(default=None, alias="explain"),
-    db: Session = Depends(get_db),
     bundle: ModelBundle = Depends(get_model_bundle),
     settings: Settings = Depends(get_app_settings),
 ) -> PredictionResult:
@@ -73,14 +72,19 @@ async def predict_from_image(
         )
 
     want_explain = bool(explain_query if explain_query is not None else explain)
-    result = execute_text_prediction(
-        text=capped_text,
-        bundle=bundle,
-        db=db,
-        save_history=save_history,
-        explain=want_explain,
-        source="ocr",
-        scan_type="single",
-    )
-    result["ocr"] = ocr_result.to_summary_dict(include_words=True)
-    return PredictionResult(**result)
+    db: Optional[Session] = open_db_session(settings) if save_history else None
+    try:
+        result = execute_text_prediction(
+            text=capped_text,
+            bundle=bundle,
+            db=db,
+            save_history=save_history,
+            explain=want_explain,
+            source="ocr",
+            scan_type="single",
+        )
+        result["ocr"] = ocr_result.to_summary_dict(include_words=True)
+        return PredictionResult(**result)
+    finally:
+        if db is not None:
+            db.close()

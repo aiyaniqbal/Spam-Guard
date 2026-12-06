@@ -4,6 +4,17 @@ All notable architecture, UI, backend, and tooling changes are recorded here chr
 
 ---
 
+## [2026-12-06] — Harden Vercel Lifespan Resilience, `STORAGE_*` Env Fallbacks & Array `includeFiles`
+
+### Fixed
+- **Non-Fatal Startup Lifespan (`backend/app/main.py`, `api/index.py`):** Wrapped `init_db_manager()` and `load_model_bundle()` inside `lifespan` so transient or invalid Postgres connections never kill ASGI cold start (`FUNCTION_INVOCATION_FAILED`), and added a diagnostic FastAPI fallback in `api/index.py` for any import-time failure.
+- **DB-Optional Inference & Safe 503/500 JSON Errors (`backend/app/api/routes_predict.py`, `backend/app/api/image_predict.py`, `backend/app/api/__init__.py`, `backend/app/core/security.py`):** Made `/predict`, `/predict/batch`, and `/predict/image` open a DB session only when `save_history=True`, converted DB/model dependency errors into clean `503` JSON `detail` responses, and guarded `SecurityMiddleware` so no unhandled exception escapes ASGI after response serialization.
+- **Env Var & Driver Edge Cases (`backend/app/core/config.py`, `backend/app/database/db.py`):** Handled quoted empty `DATABASE_URL='""'` gracefully (falling back cleanly to `/tmp/spamguard.db` on Vercel), checked additional Neon/Vercel storage env keys (`POSTGRES_PRISMA_URL`, `STORAGE_DATABASE_URL`, `STORAGE_URL`, `STORAGE_POSTGRES_URL`), mapped `connect_timeout` / default `8s` timeout for `pg8000`, and stripped libpq-only parameters cleanly.
+- **Vercel Bundle Globs (`vercel.json`):** Switched `"includeFiles"` to an explicit array including `"backend/**"` (so `backend/__init__.py` and all submodules bundle without relying on brace expansion; `backend/tests/` remains excluded via `.vercelignore`).
+- **Tests (`backend/tests/test_v4_features.py`):** Added `test_vercel_quoted_empty_url_and_degraded_db_lifespan`.
+
+---
+
 ## [2026-12-06] — Fix Vercel `api/index.py` `sys.path` Root Import & Diagnostic Health Check
 
 ### Fixed

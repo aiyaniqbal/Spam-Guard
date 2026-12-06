@@ -333,3 +333,53 @@ def test_vercel_entrypoint_loads_isolated_without_root_on_sys_path() -> None:
     )
     proc = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, text=True)
     assert proc.returncode == 0, f"Isolated Vercel import failed: {proc.stderr}"
+
+
+def test_vercel_quoted_empty_url_and_degraded_db_lifespan(monkeypatch) -> None:
+    from backend.app.database import db as db_mod
+
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("DATABASE_URL", '""')
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_PRISMA_URL", raising=False)
+    monkeypatch.delenv("STORAGE_DATABASE_URL", raising=False)
+    monkeypatch.delenv("STORAGE_URL", raising=False)
+    monkeypatch.delenv("STORAGE_POSTGRES_URL", raising=False)
+    assert Settings().resolved_database_url == "sqlite:////tmp/spamguard.db"
+
+    async def _exercise_bad_db() -> None:
+        monkeypatch.setenv(
+            "DATABASE_URL",
+            "postgresql://baduser:badpass@127.0.0.1:59999/neondb?sslmode=require&channel_binding=require",
+        )
+        app = create_app(Settings())
+        async with app.router.lifespan_context(app):
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                h = await client.get("/health")
+                assert h.status_code == 200
+                hj = h.json()
+                assert hj["model_loaded"] is True
+                assert hj["database_ok"] is False
+                assert "database_error" in hj
+
+                p_nosave = await client.post(
+                    "/predict?explain=true",
+                    json={"text": "Win prize http://bit.ly/win", "save_history": False},
+                )
+                assert p_nosave.status_code == 200
+                assert p_nosave.json()["verdict"] in {"spam", "ham", "uncertain"}
+
+                p_save = await client.post(
+                    "/predict?explain=true",
+                    json={"text": "Win prize http://bit.ly/win", "save_history": True},
+                )
+                assert p_save.status_code == 503
+                assert "Database unavailable" in p_save.json()["detail"]
+
+    try:
+        asyncio.run(_exercise_bad_db())
+    finally:
+        if db_mod._db_manager is not None:
+            db_mod._db_manager.engine.dispose()
+            db_mod._db_manager = None

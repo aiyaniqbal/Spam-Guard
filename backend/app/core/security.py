@@ -1,6 +1,8 @@
 """Security helpers: rate limiting, request body limits, safe paths, and security headers."""
 from __future__ import annotations
 
+import logging
+import re
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -9,6 +11,8 @@ from typing import Deque, Dict
 
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+_logger = logging.getLogger("spamguard.security")
 
 
 class SlidingWindowRateLimiter:
@@ -107,8 +111,12 @@ class SecurityMiddleware:
                     raise ValueError("PayloadTooLarge")
             return message
 
+        response_started = False
+
         async def send_with_headers(message: Message) -> None:
+            nonlocal response_started
             if message["type"] == "http.response.start":
+                response_started = True
                 raw_headers = list(message.get("headers", []))
                 extra = [
                     (b"x-content-type-options", b"nosniff"),
@@ -149,7 +157,25 @@ class SecurityMiddleware:
                 )
                 await resp(scope, receive, send_with_headers)
                 return
-            raise
+            _logger.exception("Unhandled ValueError in request")
+            if not response_started:
+                safe_msg = re.sub(r"://[^@\s]+@", "://***@", str(exc))
+                resp = JSONResponse(
+                    status_code=500,
+                    content={"detail": f"Server error (ValueError): {safe_msg[:220]}"},
+                )
+                await resp(scope, receive, send_with_headers)
+            return
+        except Exception as exc:
+            _logger.exception("Unhandled ASGI error: %s", type(exc).__name__)
+            if not response_started:
+                safe_msg = re.sub(r"://[^@\s]+@", "://***@", str(exc))
+                resp = JSONResponse(
+                    status_code=500,
+                    content={"detail": f"Server error ({type(exc).__name__}): {safe_msg[:220]}"},
+                )
+                await resp(scope, receive, send_with_headers)
+            return
 
 
 def safe_resolve_under(base_dir: Path, relative_path: str) -> Path:

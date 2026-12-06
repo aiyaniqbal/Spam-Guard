@@ -45,17 +45,33 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
-        init_db_manager(database_url=settings.resolved_database_url)
-        bundle = load_model_bundle(settings.model_path, settings.model_metadata_path)
-        app_instance.state.model_bundle = bundle
         app_instance.state.settings = settings
+        app_instance.state.db_init_error = None
+        app_instance.state.model_init_error = None
+        try:
+            init_db_manager(database_url=settings.resolved_database_url)
+        except Exception as exc:
+            safe_msg = re.sub(r"://[^@\s]+@", "://***@", str(exc))
+            app_instance.state.db_init_error = f"{type(exc).__name__}: {safe_msg[:200]}"
+            logger.exception("Database startup degraded: %s", type(exc).__name__)
+
+        bundle = None
+        try:
+            bundle = load_model_bundle(settings.model_path, settings.model_metadata_path)
+            app_instance.state.model_bundle = bundle
+        except Exception as exc:
+            app_instance.state.model_init_error = f"{type(exc).__name__}: {str(exc)[:200]}"
+            logger.exception("Model startup degraded: %s", type(exc).__name__)
+
         logger.info(
             "SpamGuard backend started",
             extra={
                 "extra_fields": {
                     "version": settings.app_version,
-                    "model_version": bundle.model_version,
+                    "model_version": bundle.model_version if bundle else None,
                     "db_backend": "sqlite" if settings.resolved_database_url.startswith("sqlite") else "postgresql",
+                    "db_ready": app_instance.state.db_init_error is None,
+                    "model_ready": app_instance.state.model_init_error is None,
                 }
             },
         )

@@ -25,7 +25,9 @@ def _prepare_postgres_engine_args(url: str) -> tuple[str, Dict[str, Any]]:
     parsed = urlsplit(url)
     params = dict(parse_qsl(parsed.query, keep_blank_values=True))
     sslmode = params.pop("sslmode", "").lower()
-    params.pop("channel_binding", None)
+    raw_timeout = params.pop("connect_timeout", "")
+    for libpq_only_key in ("channel_binding", "pgbouncer", "target_session_attrs", "gssencmode", "options"):
+        params.pop(libpq_only_key, None)
     clean_query = urlencode(params)
     clean_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, clean_query, parsed.fragment))
 
@@ -36,6 +38,12 @@ def _prepare_postgres_engine_args(url: str) -> tuple[str, Dict[str, Any]]:
     connect_args: Dict[str, Any] = {}
     if use_ssl:
         connect_args["ssl_context"] = ssl.create_default_context()
+    try:
+        timeout_val = int(raw_timeout) if raw_timeout else 8
+        if timeout_val > 0:
+            connect_args["timeout"] = timeout_val
+    except ValueError:
+        connect_args["timeout"] = 8
     return clean_url, connect_args
 
 
@@ -154,8 +162,18 @@ def init_db_manager(
     database_url: Optional[str] = None,
 ) -> DatabaseManager:
     global _db_manager
-    _db_manager = DatabaseManager(db_path=db_path, database_url=database_url)
-    _db_manager.create_tables()
+    manager = DatabaseManager(db_path=db_path, database_url=database_url)
+    try:
+        manager.create_tables()
+    except Exception:
+        manager.engine.dispose()
+        raise
+    if _db_manager is not None and _db_manager is not manager:
+        try:
+            _db_manager.engine.dispose()
+        except Exception:
+            pass
+    _db_manager = manager
     return _db_manager
 
 

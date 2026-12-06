@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from backend.app.api import get_app_settings, get_db, get_model_bundle
+from backend.app.api import get_app_settings, get_model_bundle, open_db_session
 from backend.app.core.config import Settings
 from backend.app.core.logging import message_fingerprint
 from backend.app.database.repository import ScanHistoryRepository
@@ -32,7 +32,7 @@ def execute_text_prediction(
     *,
     text: str,
     bundle: ModelBundle,
-    db: Session,
+    db: Optional[Session],
     save_history: bool = True,
     explain: bool = False,
     source: str = "text",
@@ -51,6 +51,8 @@ def execute_text_prediction(
         )
 
     if save_history:
+        if db is None:
+            raise RuntimeError("Database session is required when save_history=True.")
         repo = ScanHistoryRepository(db)
         saved = repo.create(
             message=text,
@@ -88,25 +90,29 @@ def execute_text_prediction(
 def predict_single(
     payload: PredictRequest,
     explain: bool = Query(default=False, description="Include jargon-free plain-language explanation"),
-    db: Session = Depends(get_db),
     bundle: ModelBundle = Depends(get_model_bundle),
+    settings: Settings = Depends(get_app_settings),
 ) -> PredictionResult:
-    result = execute_text_prediction(
-        text=payload.text,
-        bundle=bundle,
-        db=db,
-        save_history=payload.save_history,
-        explain=bool(explain or payload.explain),
-        source=payload.source,
-        scan_type="single",
-    )
-    return PredictionResult(**result)
+    db: Optional[Session] = open_db_session(settings) if payload.save_history else None
+    try:
+        result = execute_text_prediction(
+            text=payload.text,
+            bundle=bundle,
+            db=db,
+            save_history=payload.save_history,
+            explain=bool(explain or payload.explain),
+            source=payload.source,
+            scan_type="single",
+        )
+        return PredictionResult(**result)
+    finally:
+        if db is not None:
+            db.close()
 
 
 @router.post("/predict/batch", response_model=BatchPredictResponse)
 def predict_batch(
     payload: BatchPredictRequest,
-    db: Session = Depends(get_db),
     bundle: ModelBundle = Depends(get_model_bundle),
     settings: Settings = Depends(get_app_settings),
 ) -> BatchPredictResponse:
@@ -183,7 +189,11 @@ def predict_batch(
         ))
 
     if payload.save_history and to_persist:
-        ScanHistoryRepository(db).create_many(to_persist)
+        db = open_db_session(settings)
+        try:
+            ScanHistoryRepository(db).create_many(to_persist)
+        finally:
+            db.close()
 
     logger.info(
         "Batch messages predicted",

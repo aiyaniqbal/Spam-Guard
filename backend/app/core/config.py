@@ -14,7 +14,9 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 
 def normalize_database_url(raw_url: str) -> str:
     """Normalize Neon / Heroku style postgres URLs for SQLAlchemy + pure-Python pg8000."""
-    url = raw_url.strip().strip('"').strip("'")
+    url = (raw_url or "").strip().strip('"').strip("'").strip()
+    if not url:
+        return ""
     if url.startswith("postgres://"):
         return "postgresql+pg8000://" + url[len("postgres://") :]
     if url.startswith("postgresql://"):
@@ -47,17 +49,28 @@ class Settings(BaseSettings):
 
     @property
     def resolved_database_url(self) -> str:
-        """Resolve explicit SPAMGUARD_DATABASE_URL, Vercel Neon DATABASE_URL, or local SQLite."""
+        """Resolve explicit SPAMGUARD_DATABASE_URL, Vercel Neon env vars, or SQLite."""
         default_sqlite_path = ROOT_DIR / "data" / "spamguard.db"
-        if self.database_url and self.database_url.strip():
-            return normalize_database_url(self.database_url)
+        if self.database_url:
+            normalized = normalize_database_url(self.database_url)
+            if normalized:
+                return normalized
         # Preserve isolated temporary `database_path` when tests override Settings(database_path=...)
         if self.database_path != default_sqlite_path:
             return f"sqlite:///{self.database_path.as_posix()}"
-        for env_key in ("DATABASE_URL", "POSTGRES_URL"):
+        for env_key in (
+            "DATABASE_URL",
+            "POSTGRES_URL",
+            "POSTGRES_PRISMA_URL",
+            "STORAGE_DATABASE_URL",
+            "STORAGE_URL",
+            "STORAGE_POSTGRES_URL",
+        ):
             env_val = os.environ.get(env_key)
-            if env_val and env_val.strip():
-                return normalize_database_url(env_val)
+            if env_val:
+                normalized = normalize_database_url(env_val)
+                if normalized:
+                    return normalized
         if os.environ.get("VERCEL"):
             return "sqlite:////tmp/spamguard.db"
         return f"sqlite:///{self.database_path.as_posix()}"
