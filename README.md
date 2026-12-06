@@ -6,25 +6,24 @@
 ![SQLite](https://img.shields.io/badge/Database-SQLite%20WAL-16201B?style=flat-square&logo=sqlite&logoColor=white)
 ![Test Accuracy](https://img.shields.io/badge/Untouched%20Test%20Accuracy-96.35%25-0E8C7F?style=flat-square)
 
-**SpamGuard** is an end-to-end, local-first AI message security platform that classifies suspicious SMS and text messages into **Not Spam**, **Spam**, or **Uncertain**. It pairs a calibrated **Word + Character TF-IDF Logistic Regression** classifier with an **explainable multi-signal security rule engine**, a **SQLite audit log**, **batch CSV screening**, and a **static URL Link Inspector** — all served via a modular FastAPI backend and a 9-page light glassmorphic web interface.
+**SpamGuard** is an end-to-end, local-first AI message security platform that classifies suspicious SMS and text messages into **Not Spam**, **Spam**, or **Uncertain**. It pairs a calibrated **Word + Character TF-IDF Logistic Regression** classifier with an **explainable multi-signal security rule engine**, a **SQLite audit log**, **batch CSV screening**, and a **static URL Link Inspector** — served via a modular FastAPI backend and a **Liminal Terminal** React + Tailwind interface with dark/daylight themes (`data-theme`).
 
-> **Important:** SpamGuard runs a deterministic statistical NLP pipeline locally on CPU — **not** a generative LLM or paid external API. Automated predictions indicate risk signals and are never a guarantee of safety; never share OTPs, passwords, PINs, or approve unexpected UPI/payment requests.
+> **Important:** SpamGuard runs a deterministic statistical NLP pipeline, local Tesseract OCR preprocessing, and templated plain-language explanations locally on CPU — **not** a generative LLM or paid cloud API. Everything runs free and offline with zero external network calls by default. Automated predictions indicate risk signals and are never a guarantee of safety; never share OTPs, passwords, PINs, or approve unexpected UPI/payment requests.
 
 ---
 
-## Key Capabilities & 9-Page Web Workspace
+## Key Capabilities & Terminal Workspace Views
 
-| Route | Page | Purpose |
+| Route | View | Purpose |
 |---|---|---|
-| `/` | **Overview** | Platform intro, live engine status, quick-launch detector samples, 3-layer defense summary |
-| `/detect` | **Detector** | Primary workspace: clipboard paste, scanning animations, 3-way verdicts (`Spam` / `Not Spam` / `Uncertain`), confidence bar, rule evidence, extracted URLs, recent DB preview |
-| `/batch-scan` | **Batch Scanner** | Multi-line paste or client-side CSV upload (up to 100 messages), per-item error isolation, search/filter, formula-safe CSV export |
-| `/history` | **History** | SQLite-backed scan audit log with full-text search, verdict/date filters, record detail modal, single/bulk/clear delete confirmations, CSV export |
-| `/analytics` | **Analytics** | Real KPIs, verdict distribution bar, triggered indicator categories, and daily UTC activity trends computed directly from SQLite |
-| `/link-inspector` | **Link Inspector** | Static URL parsing (raw IP hosts, URL shorteners, punycode `xn--`, `@` userinfo, high-risk TLDs, brand look-alikes) without visiting or scraping links; optional backend-only PhishTank lookup |
-| `/model-data` | **Model & Datasets** | Interactive probability threshold scale, visual 2×2 confusion matrix, SVG benchmark/cross-source charts, dataset label balance bars, and known limitations |
-| `/how-it-works` | **How It Works** | End-to-end training & live inference workflow diagrams plus NLP/TF-IDF/LogReg/rule explanations |
-| `/about` | **About & Help** | Author profile & links, live model snapshot, platform walkthrough, and interactive FAQ accordion |
+| `/` & `/detect` | **Detector (`~/detector.sh`)** | `[ text_buffer ]` and `[ image_mount ]` (offline screenshot OCR via OpenCV + Tesseract with editable text confirmation), staggered verdict logs (`[SPAM]` / `[NOT_SPAM]` / `[UNCERTAIN]`), expandable jargon-free **plain-language explanation** + `copy_explanation()`, extracted URLs |
+| `/batch-scan` | **Batch Scanner (`~/batch_mount.sh`)** | File-mount prompt (`> mount batch.csv`) + multi-line buffer (up to 100 messages), sequential log stream output, per-item error isolation, CSV export |
+| `/link-inspector` | **Link Inspector (`~/link_audit.sh`)** | Static URL decomposition (raw IP hosts, shorteners, punycode `xn--`, `@` userinfo, high-risk TLDs, brand look-alikes) without fetching or opening user URLs |
+| `/history` | **History (`/var/log/scans.log`)** | High-density scrolling log lines persisted in SQLite (`text` and `[ocr]` origin markers), search/verdict/source/date filters, record drawer with expandable shareable explanation, confirmed delete, CSV export |
+| `/analytics` | **Telemetry (`/proc/spamguard/stats`)** | Real SQLite counters, verdict distribution bars, top threat indicator categories, and daily UTC activity trends |
+| `/model-data` | **Model & Datasets (`/etc/model/manifest.json`)** | Decision probability bands, test confusion matrix, experiment/per-source benchmarks, corpus manifests, and known limitations |
+| `/how-it-works` | **Pipeline Trace (`/sys/pipeline.trace`)** | Vertical request lifecycle log trace (`tokenize -> vectorize -> classify -> rule signals -> verdict`) |
+| `/about` | **System & Author (`/etc/about.txt`)** | Author profile & links, stack manifest, and FAQ log entries |
 
 ---
 
@@ -32,7 +31,7 @@
 
 ```mermaid
 flowchart LR
-    U[9-Page Frosted UI] -->|POST JSON| API[FastAPI + SecurityMiddleware]
+    U[Liminal Terminal React UI] -->|POST JSON| API[FastAPI + SecurityMiddleware]
     API --> PRE[Shared Entity Normalization\ntok_url / tok_phone / tok_money / tok_num]
     PRE --> VEC[FeatureUnion TF-IDF\nWord 1-2 + Char 3-5]
     VEC --> CLF[Logistic Regression\ncalibrated probability]
@@ -105,26 +104,43 @@ Full numbers in [`artifacts/metadata/model_evaluation_report.md`](artifacts/meta
 ```bat
 run.bat
 ```
-Run automated tests before starting the server:
+Run automated tests or force a frontend rebuild before starting the server:
 ```bat
 run.bat --test
+run.bat --build
 ```
+
+### Optional System Dependency for Screenshot OCR
+Image screenshot scanning (`[ image_mount ]` and `POST /predict/image`) uses open-source **Tesseract OCR** locally (free, Apache 2.0, zero external APIs):
+```powershell
+# Windows (official UB-Mannheim installer via winget or Chocolatey)
+winget install --id UB-Mannheim.TesseractOCR
+# or: choco install tesseract
+```
+If installed outside your system `PATH`, set `SPAMGUARD_TESSERACT_CMD=C:\Path\To\tesseract.exe` in `.env`. All text scanning, batch scanning, link inspection, history, and plain-language explanations work without Tesseract installed.
 
 ### Manual Setup & Run
 ```powershell
 # 1. Install dependencies
 python -m pip install -r requirements.txt
 
-# 2. Optional: configure environment (.env) for custom port or backend PhishTank key
+# 2. Optional: configure environment (.env) for custom port, Tesseract path, or PhishTank key
 copy .env.example .env
 
-# 3. Run unit & integration test suite (19 tests)
+# 3. Run unit & integration test suite
 python -m pytest backend\tests\ -v
 
 # 4. Launch SpamGuard
 python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 Open `http://127.0.0.1:8000/` in your browser.
+
+### Rebuilding the Frontend (Optional)
+Pre-compiled static production assets live in `frontend/dist/` so Python/FastAPI serves everything out-of-the-box with zero Node runtime required. To modify and rebuild the React + Tailwind UI:
+```powershell
+npm install --prefix frontend
+npm run build --prefix frontend
+```
 
 ### Reproducing Dataset Ingestion & Model Training (Optional)
 Pre-trained v3 artifacts are already included in `artifacts/models/`. To re-download raw external datasets and retrain from scratch:
@@ -140,9 +156,11 @@ python ml\train_and_evaluate.py
 
 See [`docs/API.md`](docs/API.md) for request/response schemas:
 
-- `GET /health` — Backend readiness, loaded model version, and SQLite health
-- `POST /predict` & `POST /predict/batch` — Single and bulk (`1..100`) prediction with per-item error isolation
-- `GET /history`, `GET /history/{id}`, `GET /history/export`, `DELETE /history/{id}`, `POST /history/bulk-delete`, `DELETE /history`
+- `GET /health` — Backend readiness, loaded model version, SQLite health, and local Tesseract OCR status
+- `POST /predict` & `POST /predict/batch` — Single (`?explain=true` optional) and bulk (`1..100`) prediction with per-item error isolation
+- `POST /predict/image` & `POST /predict/image/extract` — Offline OpenCV + Tesseract OCR extraction and classification for PNG/JPEG/WebP screenshots
+- `GET /explain/{history_id}` & `GET /explain/{history_id}/share-text` — Jargon-free plain-language explanations ready to paste into chats
+- `GET /history`, `GET /history/{id}`, `GET /history/export`, `DELETE /history/{id}`, `POST /history/bulk-delete`, `DELETE /history` — SQLite log query (`q`, `verdict`, `source`, date filters) & CSV export
 - `GET /analytics/summary`, `GET /model/info`, `GET /datasets/info`
 - `POST /links/inspect` — Static URL security inspection
 
@@ -160,15 +178,17 @@ SpamGuard/
 │   ├── app/
 │   │   ├── main.py                # FastAPI factory, lifespan, middleware, page routes
 │   │   ├── core/                  # Settings, privacy-safe logging, ASGI security middleware
-│   │   ├── ml/                    # Shared preprocessing, model loader, rule engine, predictor
+│   │   ├── ml/                    # Preprocessing, OCR pipeline, plain explanations, rule engine, predictor
 │   │   ├── schemas/               # Pydantic v2 schemas
 │   │   ├── database/              # SQLite WAL engine, ORM models, query/export repository
 │   │   ├── services/              # Link Inspector & transparency services
 │   │   └── api/                   # Modular endpoint routers
 │   └── tests/                     # Core ML/DB/security unit tests + ASGI integration tests
 ├── frontend/
-│   ├── pages/                     # 9 HTML5 pages
-│   └── assets/                    # Design tokens CSS, frosted glassmorphism CSS, modular ES JS
+│   ├── src/                       # React + Tailwind Liminal Terminal components, pages, and theme tokens
+│   ├── dist/                      # Pre-built production bundle served statically by FastAPI
+│   ├── tailwind.config.js         # Semantic CSS custom-property theme mapping (dark & light)
+│   └── vite.config.js             # Vite build & local dev proxy config
 ├── datasets/
 │   ├── acquire_datasets.py        # Public corpus downloader
 │   ├── ingest_pipeline.py         # Cleaning, dedup, leakage checks, report generation
@@ -180,7 +200,8 @@ SpamGuard/
 │   ├── models/                    # spamguard_sms_pipeline_v3.joblib & isolated email model
 │   └── metadata/                  # Evaluation JSON/MD reports
 └── docs/
-    └── API.md
+    ├── API.md                     # HTTP endpoint schemas & examples
+    └── CHANGELOG.md               # Chronological log of code, UI, and dependency changes
 ```
 
 ---
