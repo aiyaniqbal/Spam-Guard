@@ -13,7 +13,7 @@ All notable architecture, UI, backend, and tooling changes are recorded here chr
   - Added serverless cold-start fallback `ensure_runtime_ready()` in `backend/app/api/__init__.py` and `routes_health.py` so endpoints load model and DB gracefully even if ASGI lifespan is bypassed.
 - **Vercel Deployment Configuration (`vercel.json`, `.vercelignore`, `api/`):**
   - Replaced root `api.py` with package `api/__init__.py` (`uvicorn api:app` compatible) and `api/index.py` (Vercel Python serverless ASGI handler) so local `run.bat` and Vercel resolve cleanly without module/directory collisions.
-  - Added `vercel.json` (Vite frontend static CDN `outputDirectory: "frontend/dist"`, API rewrites including header-aware `/history` routing, strict CSP with `'wasm-unsafe-eval'` / `blob:` for browser WASM OCR).
+  - Added `vercel.json` (`"framework": null`, Vite frontend static CDN `outputDirectory: "frontend/dist"`, API rewrites including header-aware `/history` routing, strict CSP with `'wasm-unsafe-eval'` / `blob:` for browser WASM OCR).
   - Added `.vercelignore` keeping serverless bundle slim (omitting raw `datasets/`, training scripts, local DBs, `frontend/node_modules/`, and unused email/legacy artifacts).
 - **Client-Side Browser OCR Fallback (`frontend/src/lib/browserOcr.js`, `frontend/src/pages/DetectorPage.jsx`):**
   - Installed `tesseract.js` (`7.0.0`) as a lazy-loaded browser chunk (`15.83 kB` bundle wrapper). When server-side Tesseract binary or `opencv-python-headless` is unavailable (`ocr_available: false` or HTTP `503`), `[ image_mount ]` runs WebAssembly OCR privately in the visitor's browser while preserving thumbnail preview, low-confidence token flags, editable text verification, and `source: "ocr"` persistence.
