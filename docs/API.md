@@ -5,7 +5,7 @@ Base URL: `http://127.0.0.1:8000`
 ## Health
 
 ### `GET /health`
-Returns server readiness, loaded model version, SQLite connectivity, and local Tesseract OCR binary availability.
+Returns server readiness (`"ok"` or `"degraded"`), loaded model version, database connectivity & backend (`"sqlite"` or `"postgresql"`), and local Tesseract OCR binary availability without failing if DB initialization is degraded.
 
 **Response (`200 OK`)**:
 ```json
@@ -16,9 +16,11 @@ Returns server readiness, loaded model version, SQLite connectivity, and local T
   "model_loaded": true,
   "model_version": "spamguard-sms-v3.0.0",
   "database_ok": true,
+  "db_backend": "sqlite",
   "ocr_available": true
 }
 ```
+When degraded, optional sanitized diagnostic fields (`database_error`, `model_error`, or `startup_error`) are included.
 
 ## Prediction & OCR Screenshot Input
 
@@ -47,7 +49,7 @@ Classifies a single message (`1..2000` characters) using the calibrated Word+Cha
 - `reasons`, `categories`, `indicators`, `benign_signals`, `extracted_urls`, `scan_summary`, `disclaimer`
 - `plain_explanation`: optional jargon-free plain-language summary (present when `explain=true`)
 
-**Errors**: `422 Unprocessable Entity` (empty or >2000 chars), `413 Payload Too Large`, `429 Too Many Requests`.
+**Errors**: `422 Unprocessable Entity` (empty or >2000 chars), `413 Payload Too Large`, `429 Too Many Requests`, `503 Service Unavailable` (only when `save_history=true` and database persistence is unreachable; scans with `save_history=false` run without DB access).
 
 ### `POST /predict/image/extract`
 Accepts `multipart/form-data` (`file`: PNG, JPEG, or WebP up to 8 MB), preprocesses the screenshot locally via OpenCV (grayscale, dark-mode normalization, denoise, adaptive threshold, deskew), runs local Tesseract OCR, and returns extracted text, word-level confidence scores (`low_confidence` flags), and warnings without storing a history row.
