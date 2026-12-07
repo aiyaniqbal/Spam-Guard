@@ -135,11 +135,11 @@ python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 Open `http://127.0.0.1:8000/` in your browser.
 
-### Deploying to Vercel + Neon PostgreSQL
-SpamGuard deploys cleanly to **Vercel** (static CDN `frontend/dist` + Python ASGI function `api/index.py` using trimmed `requirements.txt`) paired with **Neon Postgres**:
-1. Create a free PostgreSQL database in **Neon** and copy its connection string (`postgres://...` or `postgresql://...`).
-2. Import the GitHub repository into **Vercel** (`vercel.json` and `.vercelignore` handle frontend build, API rewrites, CSP, and slim bundle filtering automatically).
-3. Add environment variable `DATABASE_URL` (or `SPAMGUARD_DATABASE_URL`) in Vercel Project Settings pointing to Neon — [db.py](backend/app/database/db.py) configures pure-Python `pg8000` SSL pooling automatically and creates/migrates tables on cold start.
+### Deploying to Vercel + Neon PostgreSQL (Optional)
+SpamGuard deploys cleanly to **Vercel** (static CDN `frontend/dist` + Python ASGI function `api/index.py` using trimmed `requirements.txt` and zero-dependency `spamguard_sms_v3_lite.json.gz`). It works **with or without** an external database:
+1. **Zero-config default:** Without `DATABASE_URL`, SpamGuard on Vercel automatically uses temporary `/tmp/spamguard.db` SQLite storage (`save_history=false` also runs without DB access).
+2. **Optional persistent history with Neon Postgres:** Create a free PostgreSQL database in **Neon** (or Vercel Storage), copy its connection string (`postgres://...` or `postgresql://...`), and add `DATABASE_URL` (or `POSTGRES_URL`, `STORAGE_URL`, `SPAMGUARD_DATABASE_URL`) in Vercel Project Settings — [db.py](backend/app/database/db.py) configures pure-Python `pg8000` SSL + `NullPool` automatically and creates/migrates tables on cold start.
+3. Import the GitHub repository into **Vercel** (`vercel.json` and `.vercelignore` handle frontend build, API rewrites, CSP, and slim bundle filtering automatically), then verify readiness at `/health`.
 4. Screenshot OCR automatically switches in `[ image_mount ]` to local browser WebAssembly OCR (`tesseract.js`) when server Tesseract is unavailable, keeping user images in the browser with zero external quotas.
 
 ### Rebuilding the Frontend (Optional)
